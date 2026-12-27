@@ -1,0 +1,103 @@
+package com.example.codeboxtest;
+
+import android.app.Application;
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.util.Log;
+
+/**
+ * Starts toolchain preparation when CodeBox Dragon starts.
+ *
+ * Tool archives must be packaged in assets/toolchain by the APK build.
+ * The actual extraction is delegated to DragonToolchainInitializer
+ * on a worker thread, so launching the UI is not blocked.
+ *
+ * Register this class as android:name=".DragonApplication" on the
+ * <application> element of AndroidManifest.xml in a separate step.
+ */
+public final class DragonApplication extends Application {
+
+    private static final String TAG = "DragonToolchain";
+    private static final String PREF_NAME = "dragon_toolchain_init";
+    private static final String KEY_STATUS = "status";
+    private static final String KEY_REPORT = "report";
+    private static final String KEY_FINISHED_AT = "finished_at";
+
+    public static final String STATUS_RUNNING = "RUNNING";
+    public static final String STATUS_JAVA_DEX_READY = "JAVA_DEX_READY";
+    public static final String STATUS_INCOMPLETE = "INCOMPLETE";
+    public static final String STATUS_ERROR = "ERROR";
+    public static final String STATUS_NOT_STARTED = "NOT_STARTED";
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        DragonCrashReporter.install(this);
+        startToolchainInitialization();
+    }
+
+    private void startToolchainInitialization() {
+        final Context app = getApplicationContext();
+        final SharedPreferences prefs = app.getSharedPreferences(PREF_NAME, MODE_PRIVATE);
+        prefs.edit().putString(KEY_STATUS, STATUS_RUNNING).apply();
+
+        Thread worker = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    DragonToolchainInitializer.Result result =
+                            DragonToolchainInitializer.install(app);
+
+                    // This only confirms ECJ + D8 + android.jar.
+                    // It does not imply the entire APK/AAB toolchain is ready.
+                    String status = result.readyForJavaDex
+                            ? STATUS_JAVA_DEX_READY : STATUS_INCOMPLETE;
+                    prefs.edit()
+                            .putString(KEY_STATUS, status)
+                            .putString(KEY_REPORT, result.details)
+                            .putLong(KEY_FINISHED_AT, System.currentTimeMillis())
+                            .apply();
+                    Log.i(TAG, "Toolchain check finished: " + status
+                            + "; installed=" + result.installedCount
+                            + "; preserved=" + result.preservedCount
+                            + "; missing assets=" + result.missingAssetsCount
+                            + "; native AAPT2=" + result.aapt2NativeFound
+                            + "; bundletool DEX trusted=" + result.bundletoolTrusted
+                            + "; bundletool embedded=" + result.bundletoolEmbedded);
+                } catch (Exception error) {
+                    String message = "Ошибка подготовки инструментов: " + error;
+                    prefs.edit()
+                            .putString(KEY_STATUS, STATUS_ERROR)
+                            .putString(KEY_REPORT, message)
+                            .putLong(KEY_FINISHED_AT, System.currentTimeMillis())
+                            .apply();
+                    Log.e(TAG, message, error);
+                }
+            }
+        }, "dragon-toolchain-init");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    /** Stage 14.2 diagnostic: valid installed DEX plus embedded fresh-install source. */
+    public static boolean isBundletoolReady(Context context) {
+        if (context == null) return false;
+        return DragonBundletoolIntegrity.isTrusted(new java.io.File(
+                new java.io.File(context.getApplicationContext().getFilesDir(),
+                        "build-tools"), "bundletool.jar"));
+    }
+
+    /** Status available to future diagnostics screens without blocking the UI. */
+    public static String getToolchainStatus(Context context) {
+        return context.getApplicationContext()
+                .getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_STATUS, STATUS_NOT_STARTED);
+    }
+
+    /** Detailed installation report from the most recent launch. */
+    public static String getToolchainReport(Context context) {
+        return context.getApplicationContext()
+                .getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .getString(KEY_REPORT, "Проверка встроенных инструментов ещё не запускалась.");
+    }
+}

@@ -1,0 +1,30 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.example.codeboxtest'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.example.codeboxtest'
+        minSdk 26
+        targetSdk 28
+        versionCode 5
+        versionName '1.0-preview10'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {
+}

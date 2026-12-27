@@ -1,0 +1,601 @@
+package com.example.codeboxtest;
+
+import android.content.Context;
+
+import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Enumeration;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
+
+import dalvik.system.DexClassLoader;
+
+/**
+ * Offline project-to-UNSIGNED-APK build pipeline for CodeBox Dragon.
+ *
+ * AAPT2 compile/link -> generated R.java + project Java (ECJ DEX) ->
+ * project CLASS (D8 DEX) -> ZIP packaging. This class NEVER signs an APK.
+ * It does not mutate the project or touch CodeBox 5's private storage.
+ *
+ * Call build() on a worker thread. The result APK is not installable before
+ * a later, separately implemented and verified signing stage.
+ */
+public final class DragonApkBuilder {
+    interface Observer { void update(String stage); }
+    static final ThreadLocal<Observer> observer=new ThreadLocal<>();
+    static void progress(String stage){if(observer.get()!=null)observer.get().update(stage);}
+    private static final int MIN_API = 26;
+    private static final int MAX_DEPTH = 40;
+    private static final int MAX_JAVA_SOURCES = 5000;
+    private static final int MAX_FLAT_FILES = 10000;
+    private static final int MAX_ZIP_ENTRIES = 25000;
+    private static final long MAX_RESOURCE_BYTES = 250L * 1024 * 1024;
+    private static final long MAX_ZIP_BYTES = 350L * 1024 * 1024;
+    private static final long AAPT_TIMEOUT_SECONDS = 180L;
+    private static final AtomicBoolean BUSY = new AtomicBoolean(false);
+
+    private DragonApkBuilder() { }
+
+    public static final class Result {
+        public final boolean success;
+        public final String stage;
+        public final String details;
+        public final File unsignedApk;
+
+        Result(boolean success, String stage, String details, File unsignedApk) {
+            this.success = success;
+            this.stage = stage;
+            this.details = details;
+            this.unsignedApk = unsignedApk;
+        }
+    }
+
+    /** Synchronous: the calling code MUST run this on a background thread. */
+    public static Result build(Context context, File project) {
+        return compileProject(context, project, false);
+    }
+
+    static Result compileProject(Context context, File project, boolean module) {
+        if (!BUSY.compareAndSet(false, true)) {
+            return new Result(false, "Проверка запуска",
+                    "Сборка уже выполняется. Дождитесь завершения текущей операции.", null);
+        }
+        File work = null;
+        File unsigned = null;
+        String stage = "Проверка проекта";
+        StringBuilder log = new StringBuilder(module ? "Dragon — AAB proto\n" : "CodeBox Dragon — автономная сборка APK (БЕЗ ПОДПИСИ)\n\n");
+        try {
+            if (context == null || project == null) {
+                throw new IOException("Не выбран проект или Android Context");
+            }
+            Context app = context.getApplicationContext();
+            if (app == null) app = context;
+            File safeProject = checkedProject(app, project);
+            File manifest = new File(safeProject, "app/src/main/AndroidManifest.xml");
+            File src = new File(safeProject, "app/src/main/java");
+            File res = new File(safeProject, "app/src/main/res");
+            if (!manifest.isFile() || Files.isSymbolicLink(manifest.toPath())) {
+                throw new IOException("Отсутствует безопасный app/src/main/AndroidManifest.xml");
+            }
+            if (!src.isDirectory() || Files.isSymbolicLink(src.toPath())) {
+                throw new IOException("Отсутствует каталог app/src/main/java");
+            }
+            if (res.exists() && (!res.isDirectory() || Files.isSymbolicLink(res.toPath()))) {
+                throw new IOException("Недопустимый каталог app/src/main/res");
+            }
+            requirePathInsideProject(safeProject, manifest);
+            requirePathInsideProject(safeProject, src);
+            if (res.exists()) requirePathInsideProject(safeProject, res);
+            File tools = new File(app.getFilesDir(), "build-tools");
+            File aapt2 = new File(tools, "aapt2");
+            File androidJar = new File(tools, "android.jar");
+            File ecjDex = new File(tools, "ecj-dex.jar");
+            File d8Jar = new File(tools, "d8.jar");
+            requireFile(aapt2, "AAPT2");
+            if (!aapt2.canExecute()) throw new IOException("AAPT2 не имеет права выполнения");
+            requireFile(androidJar, "android.jar");
+            requireFile(ecjDex, "ECJ DEX");
+            requireFile(d8Jar, "D8 DEX");
+            requireDexEntry(ecjDex, "ecj-dex.jar");
+            requireDexEntry(d8Jar, "d8.jar");
+
+            log.append("Проект: ").append(safeProject.getName()).append('\n');
+            log.append("Android API: ").append(android.os.Build.VERSION.SDK_INT).append('\n');
+            log.append("AAPT2: ").append(aapt2.length()).append(" байт\n");
+            log.append("ECJ DEX: ").append(ecjDex.length()).append(" байт\n");
+            log.append("D8: ").append(d8Jar.length()).append(" байт\n");
+            log.append("minSdk для D8: ").append(MIN_API).append("\n\n");
+
+            work = Files.createTempDirectory(app.getCacheDir().toPath(), "dragon-apk-").toFile();
+            File flatsDir = directory(work, "flats");
+            File generatedJavaDir = directory(work, "generated-java");
+            File classesDir = directory(work, "classes");
+            File dexDir = directory(work, "dex");
+            File resourceApk = new File(work, "resources.apk");
+
+            stage = "AAPT2 compile"; progress("Компиляция ресурсов…");
+            log.append("=== 1. AAPT2 COMPILE ===\n");
+            List<File> resourceFiles = new ArrayList<File>();
+            if (res.isDirectory()) {
+                findFiles(res, resourceFiles, null, 0, MAX_FLAT_FILES);
+            }
+            long resourceBytes = 0;
+            for (File file : resourceFiles) {
+                resourceBytes += file.length();
+                if (resourceBytes > MAX_RESOURCE_BYTES) {
+                    throw new IOException("Ресурсы проекта превышают 250 МБ");
+                }
+            }
+            log.append("Ресурсов: ").append(resourceFiles.size()).append('\n');
+            if (!resourceFiles.isEmpty()) {
+                List<String> args = new ArrayList<String>();
+                Collections.addAll(args, aapt2.getAbsolutePath(), "compile", "--dir",
+                        res.getAbsolutePath(), "-o", flatsDir.getAbsolutePath());
+                execAapt(args, work, new File(work, "aapt-compile.log"), log);
+            } else {
+                log.append("Нет XML/других ресурсов: компиляция пропущена\n");
+            }
+            List<File> flats = new ArrayList<File>();
+            findFiles(flatsDir, flats, ".flat", 0, MAX_FLAT_FILES);
+            sortFiles(flats);
+            log.append("Создано .flat: ").append(flats.size()).append("\n\n");
+
+            stage = "AAPT2 link"; progress("Связывание ресурсов…");
+            log.append("=== 2. AAPT2 LINK ===\n");
+            List<String> link = new ArrayList<String>();
+            Collections.addAll(link, aapt2.getAbsolutePath(), "link", "-o",
+                    resourceApk.getAbsolutePath(), "-I", androidJar.getAbsolutePath(),
+                    "--manifest", manifest.getAbsolutePath(), "--java",
+                    generatedJavaDir.getAbsolutePath());
+            if (module) {
+                link.add("--proto-format");
+                File assets = new File(safeProject, "app/src/main/assets");
+                if (assets.exists()) {
+                    requirePathInsideProject(safeProject, assets);
+                    if (!assets.isDirectory()) throw new IOException("Недопустимая папка assets");
+                    List<File> checked = new ArrayList<File>();
+                    findFiles(assets, checked, null, 0, MAX_FLAT_FILES);
+                    for (File asset : checked) {
+                        resourceBytes += asset.length();
+                        if (resourceBytes > MAX_RESOURCE_BYTES) throw new IOException("Ресурсы и assets превышают лимит");
+                    }
+                    Collections.addAll(link, "-A", assets.getAbsolutePath());
+                }
+                File libs = new File(safeProject, "app/src/main/jniLibs");
+                if (libs.exists() && (libs.list() == null || libs.list().length != 0))
+                    throw new IOException("Сборка AAB с jniLibs пока не поддерживается");
+            }
+            for (File flat : flats) link.add(flat.getAbsolutePath());
+            execAapt(link, work, new File(work, "aapt-link.log"), log);
+            if (!module) checkResourceApk(resourceApk);
+            log.append("resources.apk: ").append(resourceApk.length()).append(" байт\n\n");
+
+            stage = "Компиляция Java (ECJ)"; progress("Компиляция Java…");
+            log.append("=== 3. ECJ: JAVA -> CLASS ===\n");
+            List<File> sources = new ArrayList<File>();
+            findFiles(src, sources, ".java", 0, MAX_JAVA_SOURCES);
+            findFiles(generatedJavaDir, sources, ".java", 0, MAX_JAVA_SOURCES);
+            if (sources.isEmpty()) throw new IOException("Не найдено ни одного Java-файла");
+            sortFiles(sources);
+            log.append("Исходников Java (включая R.java): ").append(sources.size()).append('\n');
+            compileJava(app, ecjDex, androidJar, classesDir, sources, log);
+            List<File> classes = new ArrayList<File>();
+            findFiles(classesDir, classes, ".class", 0, MAX_JAVA_SOURCES * 6);
+            if (classes.isEmpty()) throw new IOException("ECJ не создал CLASS-файлы");
+            sortFiles(classes);
+            log.append("Файлов .class: ").append(classes.size()).append("\n\n");
+
+            stage = "Компиляция DEX (D8)"; progress("Создание DEX…");
+            log.append("=== 4. D8: CLASS -> DEX ===\n");
+            compileDex(app, tools, androidJar, dexDir, classes, log);
+            File dex = new File(dexDir, "classes.dex");
+            requireDexFile(dex);
+            log.append("classes.dex: ").append(dex.length()).append(" байт\n\n");
+
+            stage = "Упаковка неподписанного APK"; progress("Упаковка APK…");
+            log.append("=== 5. APK PACKAGING ===\n");
+            File outputDir = new File(new File(app.getFilesDir(), "build-output"), safeProject.getName());
+            if (!outputDir.isDirectory() && !outputDir.mkdirs()) {
+                throw new IOException("Не удалось создать build-output/" + safeProject.getName());
+            }
+            if (Files.isSymbolicLink(outputDir.toPath())) {
+                throw new IOException("Недопустимый путь результатов: символическая ссылка");
+            }
+            if (module) {
+                stage = "Упаковка базового модуля"; progress("Подготовка модуля…");
+                File result = DragonAabModuleBuilder.pack(resourceApk, dexDir, outputDir);
+                log.append("Готов базовый модуль: ").append(result.getName());
+                return new Result(true, stage, log.toString(), result);
+            }
+            File pending = File.createTempFile(".dragon-unsigned-", ".apk", outputDir);
+            try {
+                packageUnsigned(resourceApk, dex, pending);
+                verifyUnsigned(pending);
+                unsigned = new File(outputDir, safeProject.getName() + "-unsigned.apk");
+                if (Files.isSymbolicLink(unsigned.toPath())) {
+                    throw new IOException("Символическая ссылка в целевом APK");
+                }
+                Files.move(pending.toPath(), unsigned.toPath(),
+                        java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(pending.toPath());
+            }
+            log.append("Готовый файл: ").append(unsigned.getAbsolutePath()).append('\n');
+            log.append("Размер: ").append(unsigned.length()).append(" байт\n\n");
+            log.append("УСПЕХ: ресурсный APK + classes.dex упакованы.\n");
+            log.append("ВНИМАНИЕ: APK НЕ ПОДПИСАН и НЕ ПРЕДНАЗНАЧЕН ДЛЯ УСТАНОВКИ.\n");
+            log.append("Следующий этап: подключение подписи APK и проверки результата.");
+            return new Result(true, "Неподписанный APK создан", log.toString(), unsigned);
+        } catch (InvocationTargetException error) {
+            Throwable cause = error.getCause() == null ? error : error.getCause();
+            log.append("\nОШИБКА [").append(stage).append("]: ").append(cause).append('\n');
+            return new Result(false, stage, log.toString(), null);
+        } catch (Exception | LinkageError error) {
+            log.append("\nОШИБКА [").append(stage).append("]: ").append(error).append('\n');
+            if (error.getCause() != null) log.append("Причина: ").append(error.getCause()).append('\n');
+            return new Result(false, stage, log.toString(), null);
+        } finally {
+            if (work != null) deleteWorkingTree(work, 0);
+            BUSY.set(false);
+        }
+    }
+
+    private static File checkedProject(Context context, File input) throws IOException {
+        File root = new File(context.getFilesDir(), "projects").getCanonicalFile();
+        File project = input.getCanonicalFile();
+        if (!root.equals(project.getParentFile()) || !project.isDirectory()
+                || Files.isSymbolicLink(input.toPath())) {
+            throw new IOException("Проект должен находиться непосредственно в каталоге Dragon/projects");
+        }
+        return project;
+    }
+
+    /** Reject symlinks in ancestors as well as traversal beyond the project. */
+    private static void requirePathInsideProject(File root, File target) throws IOException {
+        String prefix = root.getCanonicalPath() + File.separator;
+        if (!target.getCanonicalPath().startsWith(prefix)) {
+            throw new IOException("Путь за пределами проекта: " + target);
+        }
+        File cursor = target.getAbsoluteFile();
+        while (cursor != null && !cursor.equals(root)) {
+            if (Files.isSymbolicLink(cursor.toPath())) {
+                throw new IOException("Символическая ссылка в пути: " + cursor);
+            }
+            cursor = cursor.getParentFile();
+        }
+    }
+
+    private static void requireFile(File file, String name) throws IOException {
+        if (!file.isFile() || file.length() == 0 || Files.isSymbolicLink(file.toPath())) {
+            throw new IOException("Не найден инструмент: " + name + " (" + file + ")");
+        }
+    }
+
+    private static void requireDexEntry(File file, String name) throws IOException {
+        try (ZipFile zip = new ZipFile(file)) {
+            ZipEntry dex = zip.getEntry("classes.dex");
+            if (dex == null || dex.isDirectory() || dex.getSize() < 8) {
+                throw new IOException(name + " не содержит рабочий classes.dex");
+            }
+        }
+    }
+
+    private static File directory(File parent, String name) throws IOException {
+        File directory = new File(parent, name);
+        if (!directory.mkdirs() && !directory.isDirectory()) {
+            throw new IOException("Не удалось создать папку " + directory);
+        }
+        return directory;
+    }
+
+    private static void findFiles(File parent, List<File> output, String extension,
+                                  int depth, int maxFiles) throws IOException {
+        if (depth > MAX_DEPTH) throw new IOException("Слишком большая глубина каталогов");
+        if (Files.isSymbolicLink(parent.toPath())) {
+            throw new IOException("Символическая ссылка в проекте: " + parent);
+        }
+        if (parent.isDirectory()) {
+            File[] files = parent.listFiles();
+            if (files == null) throw new IOException("Каталог недоступен: " + parent);
+            for (File file : files) findFiles(file, output, extension, depth + 1, maxFiles);
+        } else if (parent.isFile() && (extension == null || parent.getName().endsWith(extension))) {
+            if (output.size() >= maxFiles) {
+                throw new IOException("Превышен предел файлов: " + maxFiles);
+            }
+            output.add(parent);
+        }
+    }
+
+    private static void sortFiles(List<File> files) {
+        Collections.sort(files, new Comparator<File>() {
+            @Override public int compare(File a, File b) {
+                return a.getAbsolutePath().compareTo(b.getAbsolutePath());
+            }
+        });
+    }
+
+    private static void execAapt(List<String> args, File directory, File transcript,
+                                 StringBuilder log) throws IOException, InterruptedException {
+        ProcessBuilder builder = new ProcessBuilder(args);
+        builder.directory(directory);
+        builder.redirectErrorStream(true);
+        builder.redirectOutput(transcript);
+        Process process = builder.start();
+        boolean finished;
+        try {
+            finished = process.waitFor(AAPT_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            if (!finished) {
+                process.destroyForcibly();
+                throw new IOException("AAPT2 превысил время ожидания (" + AAPT_TIMEOUT_SECONDS + " с)");
+            }
+        } catch (InterruptedException error) {
+            process.destroyForcibly();
+            throw error;
+        }
+        int code = process.exitValue();
+        log.append("AAPT2 exit code: ").append(code).append('\n');
+        appendLogFile(transcript, log, 12000);
+        if (code != 0) throw new IOException("AAPT2 завершился с кодом " + code);
+    }
+
+    private static void appendLogFile(File file, StringBuilder dest, int maxChars) throws IOException {
+        if (!file.isFile()) return;
+        try (InputStream in = new BufferedInputStream(new FileInputStream(file))) {
+            byte[] bytes = new byte[8192];
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            int n;
+            while ((n = in.read(bytes)) != -1 && output.size() < maxChars) {
+                output.write(bytes, 0, Math.min(n, maxChars - output.size()));
+            }
+            if (output.size() > 0) dest.append(new String(output.toByteArray(), StandardCharsets.UTF_8)).append('\n');
+            if (file.length() > maxChars) dest.append("... лог обрезан ...\n");
+        }
+    }
+
+    private static void checkResourceApk(File resourceApk) throws IOException {
+        if (!resourceApk.isFile() || resourceApk.length() < 100) {
+            throw new IOException("AAPT2 не создал resources.apk");
+        }
+        try (ZipFile zip = new ZipFile(resourceApk)) {
+            if (zip.getEntry("AndroidManifest.xml") == null) {
+                throw new IOException("В resources.apk отсутствует AndroidManifest.xml");
+            }
+            if (zip.getEntry("resources.arsc") == null) {
+                throw new IOException("В resources.apk отсутствует resources.arsc");
+            }
+        }
+    }
+
+    private static String quote(File file) {
+        return "\"" + file.getAbsolutePath().replace("\"", "") + "\"";
+    }
+
+    private static void compileJava(Context app, File ecjArchive, File androidJar, File outputDir,
+                                    List<File> sources, StringBuilder log)
+            throws Exception {
+        DexClassLoader loader = new DexClassLoader(ecjArchive.getAbsolutePath(),
+                app.getCodeCacheDir().getAbsolutePath(), null, app.getClassLoader());
+        Class<?> batch = loader.loadClass("org.eclipse.jdt.core.compiler.batch.BatchCompiler");
+        Method compile = null;
+        for (Method method : batch.getMethods()) {
+            Class<?>[] types = method.getParameterTypes();
+            if (method.getName().equals("compile") && Modifier.isStatic(method.getModifiers())
+                    && types.length == 4 && types[0] == String.class
+                    && types[1] == PrintWriter.class && types[2] == PrintWriter.class) {
+                compile = method;
+                break;
+            }
+        }
+        if (compile == null) throw new NoSuchMethodException("BatchCompiler.compile(...)");
+        StringBuilder args = new StringBuilder("-source 8 -target 8 -proc:none -encoding UTF-8 -classpath ");
+        args.append(quote(androidJar)).append(" -d ").append(quote(outputDir));
+        for (File source : sources) args.append(' ').append(quote(source));
+        StringWriter stdout = new StringWriter();
+        StringWriter stderr = new StringWriter();
+        PrintWriter out = new PrintWriter(stdout, true);
+        PrintWriter err = new PrintWriter(stderr, true);
+        Object ok = compile.invoke(null, args.toString(), out, err, null);
+        out.flush();
+        err.flush();
+        String output = stdout.toString();
+        String diagnostics = stderr.toString();
+        if (output.length() > 0) log.append("ECJ stdout:\n").append(shorten(output, 12000));
+        if (diagnostics.length() > 0) log.append("ECJ diagnostics:\n").append(shorten(diagnostics, 16000));
+        log.append("ECJ result: ").append(ok).append('\n');
+        if (!Boolean.TRUE.equals(ok)) throw new IOException("ECJ завершил компиляцию с ошибкой");
+    }
+
+    private static String shorten(String value, int length) {
+        return value.length() > length ? value.substring(0, length) + "\n... вывод обрезан ...\n" : value;
+    }
+
+    private static void compileDex(Context context, File tools, File androidJar, File outputDir,
+                                   List<File> classes, StringBuilder log)
+            throws Exception {
+        ClassLoader loader = context.getClassLoader();
+        Class<?> d8;
+        try {
+            d8 = loader.loadClass("com.android.tools.r8.D8");
+            log.append("D8: встроенный класс приложения\n");
+        } catch (ClassNotFoundException ignored) {
+            File jar = new File(tools, "d8.jar");
+            requireDexEntry(jar, "d8.jar");
+            loader = new DexClassLoader(jar.getAbsolutePath(),
+                    context.getCodeCacheDir().getAbsolutePath(), null, loader);
+            d8 = loader.loadClass("com.android.tools.r8.D8");
+            log.append("D8: загружен из build-tools/d8.jar\n");
+        }
+        Class<?> command = loader.loadClass("com.android.tools.r8.D8Command");
+        Class<?> origin = loader.loadClass("com.android.tools.r8.origin.Origin");
+        ArrayList<String> args = new ArrayList<String>();
+        Collections.addAll(args, "--min-api", Integer.toString(MIN_API),
+                "--lib", androidJar.getAbsolutePath(),
+                "--output", outputDir.getAbsolutePath());
+        for (File file : classes) args.add(file.getAbsolutePath());
+        Method parse = command.getMethod("parse", String[].class, origin);
+        Object unknown = origin.getMethod("unknown").invoke(null);
+        Object builder = parse.invoke(null, (Object) args.toArray(new String[0]), unknown);
+        Object options = parse.getReturnType().getMethod("build").invoke(builder);
+        d8.getMethod("run", command).invoke(null, options);
+        log.append("D8: успешно завершил компиляцию\n");
+    }
+
+    private static void requireDexFile(File dex) throws IOException {
+        requireFile(dex, "classes.dex");
+        try (InputStream in = new FileInputStream(dex)) {
+            byte[] magic = new byte[8];
+            if (in.read(magic) != 8 || magic[0] != 'd' || magic[1] != 'e'
+                    || magic[2] != 'x' || magic[3] != '\n' || magic[7] != 0) {
+                throw new IOException("Некорректная сигнатура classes.dex");
+            }
+        }
+    }
+
+    private static void packageUnsigned(File resourceApk, File dex, File result)
+            throws IOException {
+        try (ZipFile input = new ZipFile(resourceApk);
+             CountingOutputStream count = new CountingOutputStream(
+                     new BufferedOutputStream(new FileOutputStream(result)));
+             ZipOutputStream out = new ZipOutputStream(count)) {
+            Set<String> names = new HashSet<String>();
+            Enumeration<? extends ZipEntry> entries = input.entries();
+            int entryCount = 0;
+            long totalBytes = 0;
+            byte[] buffer = new byte[65536];
+            while (entries.hasMoreElements()) {
+                if (++entryCount > MAX_ZIP_ENTRIES) throw new IOException("Слишком много APK-записей");
+                ZipEntry old = entries.nextElement();
+                if (old.isDirectory()) continue;
+                String name = old.getName();
+                if ("classes.dex".equals(name) || !safeZipPath(name) || !names.add(name)) {
+                    throw new IOException("Небезопасный или повторный путь в ресурсе APK: " + name);
+                }
+                if (old.getSize() < 0 || old.getSize() > MAX_ZIP_BYTES || old.getCrc() < 0) {
+                    throw new IOException("Некорректные метаданные ZIP: " + name);
+                }
+                totalBytes += old.getSize();
+                if (totalBytes > MAX_ZIP_BYTES) throw new IOException("APK превысил ограничение 350 МБ");
+                ZipEntry next = new ZipEntry(name);
+                if (old.getTime() > 0) next.setTime(old.getTime());
+                if (old.getMethod() == ZipEntry.STORED || "resources.arsc".equals(name)) {
+                    next.setMethod(ZipEntry.STORED);
+                    next.setSize(old.getSize());
+                    next.setCompressedSize(old.getSize());
+                    next.setCrc(old.getCrc());
+                    setFourByteAlignment(next, count.bytes());
+                } else {
+                    next.setMethod(ZipEntry.DEFLATED);
+                }
+                out.putNextEntry(next);
+                try (InputStream stream = input.getInputStream(old)) {
+                    int n;
+                    long written = 0;
+                    while ((n = stream.read(buffer)) != -1) {
+                        out.write(buffer, 0, n);
+                        written += n;
+                        if (written > MAX_ZIP_BYTES) throw new IOException("Слишком большая запись " + name);
+                    }
+                }
+                out.closeEntry();
+            }
+            ZipEntry dexEntry = new ZipEntry("classes.dex");
+            dexEntry.setMethod(ZipEntry.DEFLATED);
+            out.putNextEntry(dexEntry);
+            try (InputStream stream = new FileInputStream(dex)) {
+                int n;
+                while ((n = stream.read(buffer)) != -1) out.write(buffer, 0, n);
+            }
+            out.closeEntry();
+        }
+    }
+
+    /** Use Android zipalign's documented 0xD935 extra-field ID for stored entries. */
+    private static void setFourByteAlignment(ZipEntry entry, long offset) {
+        byte[] fileName = entry.getName().getBytes(StandardCharsets.UTF_8);
+        // ZIP local file header: 30 bytes + UTF-8 name + this extra field.
+        int padding = (int) ((4 - ((offset + 30 + fileName.length + 4) % 4)) % 4);
+        byte[] extra = new byte[4 + padding];
+        extra[0] = 0x35;
+        extra[1] = (byte) 0xD9;
+        extra[2] = (byte) padding;
+        extra[3] = 0;
+        entry.setExtra(extra);
+    }
+
+    private static boolean safeZipPath(String name) {
+        if (name == null || name.length() == 0 || name.startsWith("/") || name.contains("\\")
+                || name.contains(":") || name.indexOf('\0') >= 0) return false;
+        String[] segments = name.split("/", -1);
+        for (String part : segments) {
+            if (part.isEmpty() || part.equals("..") || part.equals(".")) return false;
+        }
+        return true;
+    }
+
+    private static void verifyUnsigned(File file) throws IOException {
+        try (ZipFile zip = new ZipFile(file)) {
+            if (zip.getEntry("AndroidManifest.xml") == null
+                    || zip.getEntry("resources.arsc") == null
+                    || zip.getEntry("classes.dex") == null) {
+                throw new IOException("В APK нет обязательных элементов: manifest, resources, dex");
+            }
+            try (InputStream dex = zip.getInputStream(zip.getEntry("classes.dex"))) {
+                byte[] magic = new byte[4];
+                if (dex.read(magic) != 4 || magic[0] != 'd' || magic[1] != 'e'
+                        || magic[2] != 'x' || magic[3] != '\n') {
+                    throw new IOException("classes.dex внутри APK повреждён");
+                }
+            }
+        }
+    }
+
+    private static void deleteWorkingTree(File file, int depth) {
+        if (depth > MAX_DEPTH || file == null || Files.isSymbolicLink(file.toPath())) return;
+        if (file.isDirectory()) {
+            File[] children = file.listFiles();
+            if (children != null) for (File child : children) deleteWorkingTree(child, depth + 1);
+        }
+        file.delete();
+    }
+
+    private static final class CountingOutputStream extends OutputStream {
+        private final OutputStream output;
+        private long length;
+        CountingOutputStream(OutputStream output) { this.output = output; }
+        long bytes() { return length; }
+        @Override public void write(int value) throws IOException {
+            output.write(value);
+            length++;
+        }
+        @Override public void write(byte[] bytes, int offset, int amount) throws IOException {
+            output.write(bytes, offset, amount);
+            length += amount;
+        }
+        @Override public void flush() throws IOException { output.flush(); }
+        @Override public void close() throws IOException { output.close(); }
+    }
+}
