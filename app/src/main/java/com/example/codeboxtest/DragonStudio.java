@@ -101,6 +101,7 @@ final class DragonStudio {
         heroSize.gravity=Gravity.CENTER_HORIZONTAL;
         list.addView(hero,heroSize);
         LinearLayout actions=pair("＋  Создать",v->a.onCreateProject(),"⤓  Импорт ZIP",v->pickNew(),54);
+        actions.getChildAt(2).setOnLongClickListener(v->{pickGitHub();return true;});
         pad(actions,0,14);list.addView(actions);
         TextView title=text("Недавние",22,T,true);pad(title,6,6);list.addView(title);
         try{
@@ -167,6 +168,23 @@ final class DragonStudio {
         new DragonMenu(this,f.getName(),"Мои проекты").project(f,false);
     }
     void error(Exception e){new AlertDialog.Builder(a).setTitle("CodeBox Dragon").setMessage(e.getMessage()==null?e.toString():e.getMessage()).setPositiveButton("Закрыть",null).show();}
+    private void pickGitHub(){
+        LinearLayout form=new LinearLayout(a);
+        form.setOrientation(LinearLayout.VERTICAL);
+        pad(form,18,6);
+        EditText repo=new EditText(a), name=new EditText(a);
+        repo.setSingleLine();repo.setHint("owner/repository или URL ветки");
+        name.setSingleLine();name.setHint("Имя нового проекта");
+        form.addView(repo);form.addView(name);
+        new AlertDialog.Builder(a).setTitle("Открытый проект GitHub").setView(form)
+            .setNegativeButton("Отмена",null).setPositiveButton("Скачать ZIP",(dialog,i)->{
+                String value=repo.getText().toString().trim();
+                try {
+                    DragonGitHub.archive(value);
+                    transfer(null,null,name.getText().toString().trim(),value);
+                } catch(IOException e) {error(e);}
+            }).show();
+    }
     void pickNew(){
         try{a.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip"),IMPORT);}
         catch(Exception e){error(e);}
@@ -189,7 +207,8 @@ final class DragonStudio {
             if(uri!=null&&path!=null)transfer(uri,new File(path),null);
         }
     }
-    void transfer(Uri uri,File src,String name){
+    void transfer(Uri uri,File src,String name){transfer(uri,src,name,null);}
+    private void transfer(Uri uri,File src,String name,String github){
         ProgressDialog wait=ProgressDialog.show(a,"",src==null?"Импорт проекта…":"Сохранение…",true,false);
         new Thread(()->{
             File temp=null,created=null;Exception failure=null;
@@ -197,7 +216,11 @@ final class DragonStudio {
             try{
                 if(src==null){
                     created=pm.createEmpty(name);
-                    new ZipImportManager(a).extractZipDetailed(uri,created,false);
+                    if(github!=null) {
+                        temp=File.createTempFile("github-",".zip",a.getCacheDir());
+                        DragonGitHub.download(github,temp);
+                    }
+                    new ZipImportManager(a).extractZipDetailed(github==null?uri:Uri.fromFile(temp),created,false);
                 }else{
                     File file=src;
                     if(src.isDirectory()){
