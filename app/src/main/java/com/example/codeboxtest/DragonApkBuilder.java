@@ -116,6 +116,7 @@ public final class DragonApkBuilder {
             requirePathInsideProject(safeProject, src);
             if (res.exists()) requirePathInsideProject(safeProject, res);
             DragonInputs inputs = new DragonInputs(safeProject,manifest,log);
+            new DragonDependencies(safeProject,app.getFilesDir()).attach(inputs,log);
             List<File> kotlin=new ArrayList<>();
             findFiles(src,kotlin,".kt",0,MAX_JAVA_SOURCES);
             File ktDir=new File(safeProject,"app/src/main/kotlin");

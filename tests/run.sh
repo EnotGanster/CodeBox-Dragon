@@ -30,7 +30,7 @@ javac --release 8 -encoding UTF-8 -cp "$ANDROID_JAR:apksig.jar" -d classes $(fin
 cat "$root"/app/src/main/res/raw/dragon_tool_d8*.bin > d8.jar
 if [[ -n "${CARD_AAR:-}" ]]; then cp "$CARD_AAR" card.aar; else curl -fsSL https://dl.google.com/dl/android/maven2/androidx/cardview/cardview/1.0.0/cardview-1.0.0.aar -o card.aar; fi
 echo "1193c04c22a3d6b5946dae9f4e8c59d6adde6a71b6bd5d87fb99d82dda1afec7  card.aar" | sha256sum -c -
-for test in EngineTest RecoveryTest AarTest PackageTest; do
+for test in EngineTest RecoveryTest DependencyTest AarTest PackageTest; do
     java -ea -cp "classes:$ANDROID_JAR:apksig.jar:d8.jar" "com.example.codeboxtest.$test" "$ANDROID_JAR" "$(command -v aapt2)"
 done
 apksigner verify --min-sdk-version 21 --verbose test.apk

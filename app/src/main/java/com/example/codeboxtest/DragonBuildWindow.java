@@ -35,7 +35,7 @@ final class DragonBuildWindow {
         LinearLayout top=row(page);
         top.addView(text("Сборка проекта",23,-1,true),flex());
         button(top,"Назад",GRAY,0);
-        page.addView(text(project.getName()+"   ·   Локально, без интернета",14,MUTED,false));
+        page.addView(text(project.getName()+"   ·   Локальная сборка",14,MUTED,false));
         LinearLayout card=card();
         status=text("",15,-1,true);card.addView(status,-1,-2);
         LinearLayout info=row(card);
@@ -304,6 +304,28 @@ final class DragonBuildWindow {
             }});
         }},"DragonApkAudit").start();
     }
+    private void dependencies() throws Exception {
+        DragonDependencies deps=new DragonDependencies(project,a.getFilesDir());
+        java.util.List<String> missing=deps.missing();
+        if(missing.isEmpty()) return;
+        stage("Зависимости проекта…");
+        java.util.concurrent.CountDownLatch latch=new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicBoolean ok=new java.util.concurrent.atomic.AtomicBoolean();
+        a.runOnUiThread(()->{
+            if(a.isFinishing() || a.isDestroyed()) {latch.countDown();return;}
+            new AlertDialog.Builder(a).setTitle("Загрузить библиотеки?")
+              .setMessage("Скачивание до 250 МиБ. Исходники остаются на устройстве.\n\n"+String.join("\n\n",missing))
+              .setPositiveButton("Загрузить",(v,w)->ok.set(true))
+              .setNegativeButton("Отмена",null).setOnDismissListener(v->latch.countDown()).show();
+        });
+        if(!latch.await(5,java.util.concurrent.TimeUnit.MINUTES) || !ok.get())
+            throw new IOException("Загрузка зависимостей отменена");
+        deps.download(url->{
+            stage("Загрузка "+url.getPath().substring(url.getPath().lastIndexOf('/')+1));
+            return DragonDependencies.connect(url);
+        },missing);
+    }
+
     private void start(final boolean bundle){
         if(!DragonStudio.running.compareAndSet(false,true)){toast("Сборка уже выполняется");return;}
         startedAt=android.os.SystemClock.elapsedRealtime();summary="";
@@ -331,6 +353,7 @@ final class DragonBuildWindow {
                 }
                 if(DragonApplication.STATUS_RUNNING.equals(DragonApplication.getToolchainStatus(a)))
                     throw new IOException("Инструменты ещё не готовы. Повторите сборку.");
+                dependencies();
                 DragonCompilerService.Job job=new DragonCompilerService.Job(DragonBuildWindow.this::stage);
                 compiler=job;
                 File compiled=job.compile(a,project,bundle,report);
