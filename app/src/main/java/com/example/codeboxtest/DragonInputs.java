@@ -15,6 +15,7 @@ final class DragonInputs {
     String compiler() { return mode.equals("r8")?"R8":"D8"; }
     final List<File> aars=new ArrayList<>();
     private long total;
+    private final Map<String,File> owners=new HashMap<>();
     final List<File> jars=new ArrayList<>();
     final Map<String,File> libs=new TreeMap<>();
 
@@ -125,6 +126,12 @@ final class DragonInputs {
                     while(it.hasMoreElements()) {
                         ZipEntry e=it.nextElement();
                         if(e.getSize()<0 || e.getName().endsWith(".dex")) throw new IOException("Нужен JAR с CLASS: "+f);
+                        String path=e.getName();
+                        if(path.endsWith(".class") && !path.startsWith("META-INF/") && !path.equals("module-info.class")) {
+                            if(owners.size()>=100000) throw new IOException("Слишком много классов");
+                            File previous=owners.put(path,f);
+                            if(previous!=null) throw new IOException("Повтор класса "+path+" в "+previous+" и "+f);
+                        }
                         total+=e.getSize();
                         if(total>250L*1024*1024) throw new IOException("Распакованные JAR превышают лимит");
                     }

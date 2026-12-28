@@ -14,6 +14,7 @@ final class DragonAar {
     private final Set<String> packages = new TreeSet<>();
     private final List<File> resources = new ArrayList<>();
     private final List<File> assets = new ArrayList<>();
+    private final List<Element> manifests=new ArrayList<>();
     private long bytes;
     private int count;
 
@@ -83,16 +84,8 @@ final class DragonAar {
         }
     }
 
-    private static String manifest(File file,int min) throws Exception {
-        if(!file.isFile() || file.length()>2097152) throw new IOException("AndroidManifest.xml");
-        byte[] xml=Files.readAllBytes(file.toPath());
-        String raw=new String(xml,"UTF-8");
-        if(raw.contains("<!DOCTYPE") || raw.indexOf(0)>=0) throw new IOException("Недопустимый XML");
-        DocumentBuilderFactory factory=DocumentBuilderFactory.newInstance();
-        factory.setNamespaceAware(true);
-        DocumentBuilder parser=factory.newDocumentBuilder();
-        parser.setEntityResolver((pub,sys)->{throw new org.xml.sax.SAXException("Внешние ссылки запрещены");});
-        Element root=parser.parse(new ByteArrayInputStream(xml)).getDocumentElement();
+    private String manifest(File file,int min) throws Exception {
+        Element root=DragonManifest.parse(file);
         String pkg=root.getAttribute("package");
         if(!root.getTagName().equals("manifest") || !pkg.matches("[A-Za-z_][A-Za-z0-9_]*(?:[.][A-Za-z_][A-Za-z0-9_]*)+"))
             throw new IOException("Проверьте package");
@@ -104,16 +97,19 @@ final class DragonAar {
                 if(!sdk.isEmpty() && (!sdk.matches("[0-9]{1,3}") || Integer.parseInt(sdk)>min))
                     throw new IOException("Библиотека требует minSdk "+sdk+", у проекта "+min);
                 if(e.hasAttributeNS(NS,"maxSdkVersion")) throw new IOException("Требуется обработка maxSdk");
-            } else if(!e.getTagName().equals("application") || e.hasAttributes() ||
-                      e.getElementsByTagName("*").getLength()!=0) {
-                throw new IOException("Нужно слияние манифеста для <"+e.getTagName()+">");
             }
         }
+        manifests.add(root);
         return pkg;
     }
 
     void link(List<String> args,File aapt,File work,List<File> appFlats,StringBuilder log)
-            throws IOException,InterruptedException {
+            throws Exception {
+        if(!manifests.isEmpty()) {
+            int m=args.indexOf("--manifest")+1;
+            File manifest=new File(args.get(m));
+            args.set(m,new DragonManifest(manifest).merge(manifests,work).getAbsolutePath());
+        }
         if(!packages.isEmpty()) Collections.addAll(args,"--extra-packages",String.join(":",packages));
         for(File data:assets) Collections.addAll(args,"-A",data.getAbsolutePath());
         if(!resources.isEmpty()) {
