@@ -33,6 +33,7 @@ public final class DragonApplication extends Application {
     public void onCreate() {
         super.onCreate();
         DragonCrashReporter.install(this);
+        new Thread(DragonKeys::prepare, "dragon-signing-init").start();
         startToolchainInitialization();
     }
 

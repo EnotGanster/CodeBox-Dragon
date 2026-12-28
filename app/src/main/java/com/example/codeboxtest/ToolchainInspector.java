@@ -64,6 +64,10 @@ public final class ToolchainInspector {
         boolean bundleOk = DragonBundletoolIntegrity.isTrusted(bundle);
         boolean externalSignerFound = isFile(externalSigner);
         String aaptResult = probeAapt2(aapt2);
+        if(!aaptResult.startsWith("УСПЕХ:") && aapt2==nativeAapt2 && app.getApplicationInfo().targetSdkVersion<29){
+            aapt2=aapt2Extracted;
+            aaptResult=probeAapt2(aapt2);
+        }
         boolean aaptOk = aaptResult.startsWith("УСПЕХ:");
         boolean keyStoreOk;
         try { KeyStore.getInstance("AndroidKeyStore"); keyStoreOk = true; }

@@ -28,8 +28,8 @@ public final class DragonSettingsDiagnostics {
     public static final int WARNING = 1;
     public static final int OK = 2;
 
-    private static final String APK_ALIAS = "CodeBox_Dragon_Local_APK_v1";
-    private static final String AAB_ALIAS = "CodeBox_Dragon_Local_AAB_v1";
+    private static final String APK_ALIAS = DragonKeys.APK;
+    private static final String AAB_ALIAS = DragonKeys.AAB;
 
     public static final class Result {
         public final int state;
@@ -211,9 +211,10 @@ public final class DragonSettingsDiagnostics {
             sb.append("\nПриватные ключи AndroidKeyStore не экспортируются.\n")
               .append("При переносе Dragon на другое устройство сертификат будет другим.\n")
               .append("Наличие ключей НЕ заменяет подпись и проверку готового APK/AAB.\n");
-            int state = apk && aab ? OK : WARNING;
-            return new Result(state, state == OK ? "Ключи APK и AAB найдены" :
-                    "Некоторые ключи ещё не созданы", sb.toString());
+            if (!apk || !aab) sb.append(DragonKeys.lastFailure);
+            int state = apk && aab ? OK : DragonKeys.lastFailure.isEmpty() ? WARNING : ERROR;
+            return new Result(state, state == OK ? "Подписи APK и AAB проверены" :
+                    "Проверьте подготовку ключей", sb.toString());
         } catch (Exception error) {
             sb.append("AndroidKeyStore: ").append(error.getMessage());
             return new Result(ERROR, "Ошибка AndroidKeyStore", sb.toString());
@@ -226,6 +227,8 @@ public final class DragonSettingsDiagnostics {
         boolean found = store.containsAlias(alias) && certificate != null;
         sb.append(label).append(": ").append(found ? "сертификат найден" : "ключ не создан").append('\n');
         if (found) {
+            DragonKeys.verify(store, alias);
+            sb.append("Пробная подпись проверена\n");
             sb.append("SHA-256 сертификата: ")
               .append(toHex(MessageDigest.getInstance("SHA-256").digest(certificate.getEncoded())))
               .append('\n');

@@ -1,0 +1,12 @@
+<resources>
+    <style name="DragonTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#680DCC</item>
+        <item name="android:alertDialogTheme">@style/DragonDialog</item>
+    </style>
+    <style name="DragonDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#680DCC</item>
+        <item name="android:windowBackground">@drawable/dg_dialog</item>
+        <item name="android:textColorPrimary">#1B1233</item>
+        <item name="android:textColorSecondary">#615772</item>
+    </style>
+</resources>

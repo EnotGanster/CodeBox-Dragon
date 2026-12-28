@@ -134,7 +134,7 @@ public final class DragonNativeAapt2Probe {
                 selected, apkHasNative && nativeRuns && "arm64-v8a".equals(abi), sb.toString());
     }
 
-    /** For future builders after native installation is independently verified. */
+    /** Select a runnable tool, preferring the native installation. */
     public static File requireExecutable(Context context) throws IOException {
         Result r = inspect(context);
         if (r.selected == null) {

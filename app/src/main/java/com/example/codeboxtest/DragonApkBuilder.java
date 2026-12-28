@@ -111,7 +111,8 @@ public final class DragonApkBuilder {
             requirePathInsideProject(safeProject, src);
             if (res.exists()) requirePathInsideProject(safeProject, res);
             File tools = new File(app.getFilesDir(), "build-tools");
-            File aapt2 = new File(tools, "aapt2");
+            File aapt2 = DragonNativeAapt2Probe.requireExecutable(app);
+            log.append("Путь AAPT2: ").append(aapt2).append("\n");
             File androidJar = new File(tools, "android.jar");
             File ecjDex = new File(tools, "ecj-dex.jar");
             File d8Jar = new File(tools, "d8.jar");

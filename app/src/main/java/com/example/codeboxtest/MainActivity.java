@@ -460,7 +460,7 @@ public class MainActivity extends Activity
         if (mobileEditor != null) {
             mobileEditor.requestClose();
         } else if (settingsScreen != null) {
-            onSettingsBack();
+            if(!settingsScreen.navigateBack()) onSettingsBack();
         } else if (buildToolsScreen != null) {
             onBuildToolsBack();
         } else if (explorerScreen != null) {
@@ -484,6 +484,12 @@ public class MainActivity extends Activity
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if(requestCode==7033){
+            if(settingsScreen!=null)settingsScreen.refreshReport();
+            Toast.makeText(this,getPackageManager().canRequestPackageInstalls()?
+                    "Установка APK разрешена":"Установка APK не разрешена",Toast.LENGTH_SHORT).show();
+            return;
+        }
         if(requestCode==DragonStudio.SAVE||requestCode==DragonStudio.IMPORT){
             studio.result(requestCode,resultCode==RESULT_OK&&data!=null?data.getData():null);
             return;

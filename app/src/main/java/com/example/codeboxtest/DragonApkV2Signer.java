@@ -44,7 +44,7 @@ import javax.security.auth.x500.X500Principal;
  * This is for local test builds, NOT a production app-store release key.
  */
 public final class DragonApkV2Signer {
-    private static final String KEY_ALIAS = "CodeBox_Dragon_Local_APK_v1";
+    private static final String KEY_ALIAS = DragonKeys.APK;
     private static final int ALGORITHM_ID = 0x0103; // RSA PKCS#1 v1.5 + SHA-256
     private static final int V2_ID = 0x7109871a;
     private static final int CHUNK = 1024 * 1024;
@@ -102,27 +102,7 @@ public final class DragonApkV2Signer {
             log.append("Хранилище ключа: AndroidKeyStore\n");
             log.append("Псевдоним: ").append(KEY_ALIAS).append("\n\n");
 
-            KeyStore store = KeyStore.getInstance("AndroidKeyStore");
-            store.load(null);
-            if (!store.containsAlias(KEY_ALIAS)) {
-                long now = System.currentTimeMillis();
-                KeyPairGenerator gen = KeyPairGenerator.getInstance("RSA", "AndroidKeyStore");
-                KeyGenParameterSpec spec = new KeyGenParameterSpec.Builder(KEY_ALIAS,
-                        KeyProperties.PURPOSE_SIGN | KeyProperties.PURPOSE_VERIFY)
-                        .setKeySize(2048)
-                        .setDigests(KeyProperties.DIGEST_SHA256)
-                        .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1)
-                        .setCertificateSubject(new X500Principal("CN=CodeBox Dragon Local Signing"))
-                        .setCertificateSerialNumber(BigInteger.valueOf(now))
-                        .setCertificateNotBefore(new Date(now - 86400000L))
-                        .setCertificateNotAfter(new Date(now + 25L * 365 * 86400000L))
-                        .build();
-                gen.initialize(spec);
-                gen.generateKeyPair();
-                log.append("Создан новый ключ подписи.\n");
-            } else {
-                log.append("Используется ранее созданный ключ подписи.\n");
-            }
+            KeyStore store = DragonKeys.ensure(KEY_ALIAS);
             PrivateKey privateKey = (PrivateKey) store.getKey(KEY_ALIAS, null);
             java.security.cert.Certificate certificate = store.getCertificate(KEY_ALIAS);
             if (privateKey == null || !(certificate instanceof X509Certificate)) {

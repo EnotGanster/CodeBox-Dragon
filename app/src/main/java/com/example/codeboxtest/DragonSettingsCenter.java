@@ -162,6 +162,35 @@ public final class DragonSettingsCenter {
         detailActions.setOrientation(LinearLayout.VERTICAL);
         add(resultCard, detailActions, 14);
 
+        if(section==DragonSettingsDiagnostics.SIGNING){
+            TextView keys=action("Подготовить и проверить ключи");
+            add(detailActions,keys,8);
+            keys.setOnClickListener(v->{
+                keys.setEnabled(false);
+                keys.setText("Проверяем ключи…");
+                new Thread(()->{
+                    DragonKeys.prepare();
+                    activity.runOnUiThread(()->{
+                        if(token!=generation||activity.isDestroyed()||activity.isFinishing())return;
+                        keys.setEnabled(true);
+                        keys.setText("Подготовить и проверить ключи");
+                        runInspection(section,token);
+                    });
+                },"dragon-key-test").start();
+            });
+        }
+        if(section==DragonSettingsDiagnostics.SIGNING||section==DragonSettingsDiagnostics.COMPATIBILITY
+                ||section==DragonSettingsDiagnostics.APK){
+            addToolAction(detailActions,"Разрешение установки APK",()->{
+                try {
+                    activity.startActivityForResult(new android.content.Intent(
+                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        android.net.Uri.parse("package:"+activity.getPackageName())),7033);
+                }catch(RuntimeException ex){
+                    Toast.makeText(activity,"Откройте в Android «Установка неизвестных приложений» → CodeBox Dragon",Toast.LENGTH_LONG).show();
+                }
+            });
+        }
         // Keep infrequently used installation controls inside the relevant subpage.
         if (section == DragonSettingsDiagnostics.APK) {
             TextView buildTest = action("▶ Полная самопроверка APK");

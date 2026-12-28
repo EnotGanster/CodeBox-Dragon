@@ -255,7 +255,7 @@ public final class DragonToolchainInitializer {
             nativeAapt2 = new File(app.getApplicationInfo().nativeLibraryDir,
                     "libaapt2.so");
         }
-        boolean nativeFound = nativeAapt2 != null && nativeAapt2.isFile();
+        boolean nativeFound = nativeAapt2 != null && isUsableAapt2File(nativeAapt2) && probeAapt2Version(nativeAapt2).startsWith("OK:");
         File executableAapt2 = nativeFound ? nativeAapt2 : new File(toolDir, "aapt2");
         if (!nativeFound) {
             // CodeBox 5 packs arbitrary res/raw files; a .so in res/raw is NOT

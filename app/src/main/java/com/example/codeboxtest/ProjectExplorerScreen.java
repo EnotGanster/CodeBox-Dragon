@@ -334,7 +334,7 @@ public final class ProjectExplorerScreen {
         });
         if(activity instanceof MainActivity){
             DragonStudio studio=((MainActivity)activity).studio;
-            header.addView(studio.runButton(projectRoot,null,DragonStudio.V),dp(99),dp(40));
+            header.addView(studio.runButton(projectRoot,null,DragonStudio.V),dp(94),dp(46));
         }
         header.addView(menu, new LinearLayout.LayoutParams(dp(44), dp(50)));
 
@@ -701,89 +701,8 @@ public final class ProjectExplorerScreen {
     }
 
     private void showActionsMenu(View anchor) {
-        final int width = Math.min(dp(320),
-                activity.getResources().getDisplayMetrics().widthPixels - dp(26));
-        LinearLayout body = new LinearLayout(activity);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(10), dp(10), dp(10), dp(10));
-        body.setBackground(rounded(Color.WHITE, 22, 0x1A000000, 1));
-
-        final PopupWindow popup = new PopupWindow(body, width,
-                ViewGroup.LayoutParams.WRAP_CONTENT, true);
-        popup.setOutsideTouchable(true);
-        popup.setElevation(dp(8));
-        popup.setBackgroundDrawable(rounded(Color.WHITE, 22, 0x00000000, 0));
-
-        addPopupAction(body, "✓", "Проверить проект", 0xFF158A40, 0xFFE7F7EB,
-                popup, new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        if (actionsListener != null) actionsListener.onCheckProject(projectRoot);
-                    }
-                });
-        addPopupAction(body, "📚", "Библиотека кода", TEXT, 0xFFF6F6FA,
-                popup, new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        if (actionsListener != null) actionsListener.onCodeLibrary(projectRoot);
-                    }
-                });
-        addPopupAction(body, "📖", "Библиотека проектов", PRIMARY, 0xFFF1E9FA,
-                popup, new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        listener.onExplorerOpenLibrary();
-                    }
-                });
-        addPopupAction(body, "⚒", "Сборка APK / AAB", PRIMARY, 0xFFF1E9FA,
-                popup, new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        if (actionsListener != null) actionsListener.onBuildProject(projectRoot);
-                    }
-                });
-        addPopupAction(body, "J", "Установить android.jar", TEXT, 0xFFF6F6FA,
-                popup, new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        if (actionsListener != null) actionsListener.onChooseAndroidJar(projectRoot);
-                    }
-                });
-        addPopupAction(body, "ZIP", "Установить ZIP инструментов", PRIMARY, 0xFFF1E9FA,
-                popup, new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        if (actionsListener != null) actionsListener.onChooseToolchainZip(projectRoot);
-                    }
-                });
-
-        popup.showAsDropDown(anchor, anchor.getWidth() - width, dp(6));
-    }
-
-    private void addPopupAction(LinearLayout parent, String icon, String text, int tint,
-                                int fill, final PopupWindow popup,
-                                final View.OnClickListener action) {
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(12), dp(10), dp(12), dp(10));
-        row.setBackground(rounded(fill, 16, 0x00000000, 0));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.bottomMargin = dp(6);
-        parent.addView(row, params);
-
-        TextView symbol = label(icon, icon.length() >= 3 ? 15 : 22, tint, true);
-        symbol.setGravity(Gravity.CENTER);
-        row.addView(symbol, new LinearLayout.LayoutParams(dp(44), dp(44)));
-
-        TextView title = label(text, 15, tint, true);
-        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        titleParams.leftMargin = dp(8);
-        row.addView(title, titleParams);
-
-        row.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                popup.dismiss();
-                action.onClick(v);
-            }
-        });
+        DragonStudio studio=((MainActivity)activity).studio;
+        new DragonMenu(studio,projectRoot.getName(),"Файлы проекта").project(projectRoot,true);
     }
 
     /** Dragon ribbon: gold diamonds and scalable art between purple lines. */

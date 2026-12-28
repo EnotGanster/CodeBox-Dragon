@@ -103,19 +103,7 @@ public final class DragonBundletoolApksBuilder {
                     || !RUNTIME_SHA256.equals(sha256(runtime))) {
                 throw new IOException("Нужен проверенный Bundletool DEX из этапа 12");
             }
-            File nativeAapt2 = null;
-            if (app.getApplicationInfo() != null
-                    && app.getApplicationInfo().nativeLibraryDir != null) {
-                nativeAapt2 = new File(app.getApplicationInfo().nativeLibraryDir, "libaapt2.so");
-            }
-            File aapt2 = new File(new File(app.getFilesDir(), "build-tools"), "aapt2");
-            if (!aapt2.isFile() || !aapt2.canExecute()) {
-                if (nativeAapt2 != null && nativeAapt2.isFile() && nativeAapt2.canExecute()) {
-                    aapt2 = nativeAapt2;
-                } else {
-                    throw new IOException("AAPT2 не найден или не исполняется");
-                }
-            }
+            File aapt2 = DragonNativeAapt2Probe.requireExecutable(app);
             log.append("AAPT2: ").append(aapt2.getAbsolutePath()).append('\n');
 
             KeyStore ks = KeyStore.getInstance("AndroidKeyStore");

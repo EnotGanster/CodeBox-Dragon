@@ -1,10 +1,10 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.codeboxtest" android:versionCode="5" android:versionName="1.0-preview10">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.codeboxtest.preview" android:versionCode="6" android:versionName="1.0-preview11">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="28"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
-    <application android:name=".DragonApplication" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:label="CodeBox Dragon" android:allowBackup="false" android:icon="@mipmap/ic_codebox_dragon" android:roundIcon="@mipmap/ic_codebox_dragon">
-        <activity android:name=".DragonApkExportActivity" android:exported="false"/>
-        <activity android:name=".DragonAabExportActivity" android:exported="false"/>
-        <activity android:name=".MainActivity" android:exported="true">
+    <application android:extractNativeLibs="true" android:name="com.example.codeboxtest.DragonApplication" android:theme="@style/DragonTheme" android:label="CodeBox Dragon" android:allowBackup="false" android:icon="@mipmap/ic_codebox_dragon" android:roundIcon="@mipmap/ic_codebox_dragon">
+        <activity android:name="com.example.codeboxtest.DragonApkExportActivity" android:exported="false"/>
+        <activity android:name="com.example.codeboxtest.DragonAabExportActivity" android:exported="false"/>
+        <activity android:name="com.example.codeboxtest.MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>

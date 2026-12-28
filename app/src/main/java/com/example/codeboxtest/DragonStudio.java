@@ -116,7 +116,11 @@ final class DragonStudio {
                 LinearLayout details=box(true);pad(details,10,0);
                 details.addView(text(f.getName(),19,T,true));
                 details.addView(text(android.text.format.DateUtils.getRelativeTimeSpanString(time(f),System.currentTimeMillis(),60000).toString(),14,0xff615772,false));
-                row.addView(details,flex(64));row.addView(button("•••",W,v->menu(f)) ,d(46),d(48));
+                row.addView(details,flex(64));ImageView more=new ImageView(a);
+                more.setImageResource(a.getResources().getIdentifier("dg_more","drawable",a.getPackageName()));
+                more.setColorFilter(V);pad(more,10,10);more.setBackground(bg(0xfff6efff,14));
+                more.setContentDescription("Меню проекта "+f.getName());
+                more.setOnClickListener(v->menu(f));row.addView(more,d(48),d(48));
                 row.setOnClickListener(v->a.onOpenProject(f));
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(d(2),d(6),d(2),d(6));list.addView(row,lp);
             }
@@ -134,16 +138,7 @@ final class DragonStudio {
         page.addView(nav);enter(list);return page;
     }
     void menu(File f){
-        new AlertDialog.Builder(a).setTitle(f.getName()).setItems(new String[]{"Открыть","Собрать APK / AAB","Импортировать из ZIP","Экспортировать в ZIP","Отправить в библиотеку","Удалить"},(dialog,i)->{
-            switch(i){
-                case 0:a.onOpenProject(f);break;
-                case 1:build(f,null);break;
-                case 2:a.onImportZip(f);break;
-                case 3:save(f);break;
-                case 4:a.onSendProjectToLibrary(f);break;
-                case 5:a.onDeleteProject(f);
-            }
-        }).show();
+        new DragonMenu(this,f.getName(),"Мои проекты").project(f,false);
     }
     void error(Exception e){new AlertDialog.Builder(a).setTitle("CodeBox Dragon").setMessage(e.getMessage()==null?e.toString():e.getMessage()).setPositiveButton("Закрыть",null).show();}
     void pickNew(){
@@ -202,11 +197,13 @@ final class DragonStudio {
         }).start();
     }
     TextView runButton(File f,DragonPhoneTabWorkspace w,int color){
-        TextView t=button("▶ Собрать",color,v->build(f,w));
+        TextView t=button("Собрать",color,v->build(f,w));
+        t.setHorizontallyScrolling(false);
+        t.setMaxLines(1);
+        t.setAutoSizeTextTypeUniformWithConfiguration(10,16,1,android.util.TypedValue.COMPLEX_UNIT_DIP);
+        t.setContentDescription("Собрать APK. Удерживайте для выбора формата");
         t.setOnLongClickListener(v->{
-            new AlertDialog.Builder(a).setTitle("Формат сборки").setItems(new String[]{"APK","AAB"},(dlg,i)->{
-                if(w==null||w.ready())new Sheet(f).show(i==1);
-            }).show();
+            new DragonMenu(this,f.getName(),"Формат сборки").showFormats(f,w);
             return true;
         });
         return t;
@@ -365,6 +362,8 @@ final class DragonStudio {
             status.setBackground(bg(ok?0xffdcf9e9:0xffffe7ed,11));status.setTextColor(ok?0xff005532:0xff981c40);
             status.setText(ok?"✓   Сборка успешна":"Ошибка сборки");
             if(ok){
+                TextView seal=text(bundle?"Подпись AAB проверена":"Подпись APK v2 проверена",15,0xff087663,true);
+                seal.setGravity(Gravity.CENTER);seal.setSingleLine(false);pad(seal,6,8);result.addView(seal,-1,-2);
                 result.addView(text("   "+file.getName(),16,T,true),-1,d(48));
                 if(bundle)result.addView(button("Сохранить AAB",V,v->save(file)),-1,d(46));
                 else result.addView(pair("Установить",v->DragonTabletApkInstaller.install(a,project,null),"Сохранить",v->save(file),46));

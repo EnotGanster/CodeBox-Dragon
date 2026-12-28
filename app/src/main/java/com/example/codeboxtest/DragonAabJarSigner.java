@@ -43,7 +43,7 @@ import javax.security.auth.x500.X500Principal;
  * This class does NOT replace mandatory bundletool format validation.
  */
 public final class DragonAabJarSigner {
-    private static final String KEY_ALIAS = "CodeBox_Dragon_Local_AAB_v1";
+    private static final String KEY_ALIAS = DragonKeys.AAB;
     private static final String MF = "META-INF/MANIFEST.MF";
     private static final String SF = "META-INF/DRAGON.SF";
     private static final String RSA = "META-INF/DRAGON.RSA";
@@ -93,27 +93,7 @@ public final class DragonAabJarSigner {
             log.append("Подпись: JAR v1 / CMS SignedData, SHA256withRSA\n");
             log.append("Ключ: AndroidKeyStore / ").append(KEY_ALIAS).append("\n\n");
 
-            KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
-            ks.load(null);
-            if (!ks.containsAlias(KEY_ALIAS)) {
-                long now = System.currentTimeMillis();
-                KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA", "AndroidKeyStore");
-                KeyGenParameterSpec spec = new KeyGenParameterSpec.Builder(KEY_ALIAS,
-                        KeyProperties.PURPOSE_SIGN | KeyProperties.PURPOSE_VERIFY)
-                        .setKeySize(2048)
-                        .setDigests(KeyProperties.DIGEST_SHA256)
-                        .setSignaturePaddings(KeyProperties.SIGNATURE_PADDING_RSA_PKCS1)
-                        .setCertificateSubject(new X500Principal("CN=CodeBox Dragon AAB Testing"))
-                        .setCertificateSerialNumber(BigInteger.valueOf(now))
-                        .setCertificateNotBefore(new java.util.Date(now - 86400000L))
-                        .setCertificateNotAfter(new java.util.Date(now + 25L * 365L * 86400000L))
-                        .build();
-                generator.initialize(spec);
-                generator.generateKeyPair();
-                log.append("Создан отдельный AAB-ключ подписи\n");
-            } else {
-                log.append("Использован существующий AAB-ключ подписи\n");
-            }
+            KeyStore ks = DragonKeys.ensure(KEY_ALIAS);
             PrivateKey key = (PrivateKey) ks.getKey(KEY_ALIAS, null);
             Certificate stored = ks.getCertificate(KEY_ALIAS);
             if (key == null || !(stored instanceof X509Certificate)) {
