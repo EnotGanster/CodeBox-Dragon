@@ -7,6 +7,10 @@ trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
 if [[ -n "${APKSIG_JAR:-}" ]]; then cp "$APKSIG_JAR" apksig.jar; else curl -fsSL https://dl.google.com/dl/android/maven2/com/android/tools/build/apksig/8.7.3/apksig-8.7.3.jar -o apksig.jar; fi
 echo "c070ed1394629d74641aa0906f60b2ffa1ee77e6366a1f93437f59717b1aeb89  apksig.jar" | sha256sum -c -
+if [[ -n "${FIXTURES:-}" ]]; then cp "$FIXTURES/asm.jar" .; else curl -fsSL https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.7.1/asm-9.7.1.jar -o asm.jar; fi
+echo "8cadd43ac5eb6d09de05faecca38b917a040bb9139c7edeb4cc81c740b713281  asm.jar" | sha256sum -c -
+if [[ -n "${FIXTURES:-}" ]]; then cp "$FIXTURES/hostecj.jar" .; else curl -fsSL https://repo.maven.apache.org/maven2/org/eclipse/jdt/ecj/3.38.0/ecj-3.38.0.jar -o hostecj.jar; fi
+echo "97c566b120009c203a2fc8b291f4a9adbc171cf1ccb70f06f6b4e1828c00ce8e  hostecj.jar" | sha256sum -c -
 mkdir -p classes app/src/main/jniLibs/arm64-v8a app/libs dex one two assets Sample
 cp "$root/app/src/main/jniLibs/arm64-v8a/libaapt2.so" app/src/main/jniLibs/arm64-v8a/libprobe.so
 echo test >assets/probe.txt
@@ -26,7 +30,7 @@ d8 --min-api 26 --output two app/libs/test.jar
 cp one/classes.dex dex/classes.dex
 cp two/classes.dex dex/classes2.dex
 keytool -genkeypair -alias test -storetype PKCS12 -keyalg RSA -keystore test.p12 -storepass android -dname CN=Test -validity 10
-javac --release 8 -encoding UTF-8 -cp "$ANDROID_JAR:apksig.jar" -d classes $(find "$root/app/src/main/java" "$root/tests" -name '*.java')
+javac --release 8 -encoding UTF-8 -cp "$ANDROID_JAR:apksig.jar:asm.jar:hostecj.jar" -d classes $(find "$root/app/src/main/java" "$root/tests" -name '*.java')
 cat "$root"/app/src/main/res/raw/dragon_tool_d8*.bin > d8.jar
 if [[ -n "${CARD_AAR:-}" ]]; then cp "$CARD_AAR" card.aar; else curl -fsSL https://dl.google.com/dl/android/maven2/androidx/cardview/cardview/1.0.0/cardview-1.0.0.aar -o card.aar; fi
 echo "1193c04c22a3d6b5946dae9f4e8c59d6adde6a71b6bd5d87fb99d82dda1afec7  card.aar" | sha256sum -c -
@@ -42,8 +46,8 @@ if [[ -n "${FIXTURES:-}" ]]; then cp "$FIXTURES/tracing-1.0.0.pom" .; else curl 
 echo "cd0299a90d4720d78f1cfb5ff7505f4dbc1a70d05fe23fd9f4d4b77ea59ca05e  tracing-1.0.0.pom" | sha256sum -c -
 if [[ -n "${FIXTURES:-}" ]]; then cp "$FIXTURES/tracing-1.0.0.aar" .; else curl -fsSL https://dl.google.com/dl/android/maven2/androidx/tracing/tracing/1.0.0/tracing-1.0.0.aar -o tracing-1.0.0.aar; fi
 echo "07b8b6139665b884a162eccf97891ca50f7f56831233bf25168ae04f7b568612  tracing-1.0.0.aar" | sha256sum -c -
-for test in EngineTest RecoveryTest GitHubTest DependencyTest MavenTest AarTest PackageTest; do
-    java -ea -cp "classes:$ANDROID_JAR:apksig.jar:d8.jar" "com.example.codeboxtest.$test" "$ANDROID_JAR" "$(command -v aapt2)"
+for test in EngineTest IncrementalTest RecoveryTest GitHubTest DependencyTest MavenTest AarTest PackageTest; do
+    java -ea -cp "classes:$ANDROID_JAR:apksig.jar:asm.jar:hostecj.jar:d8.jar" "com.example.codeboxtest.$test" "$ANDROID_JAR" "$(command -v aapt2)"
 done
 apksigner verify --min-sdk-version 21 --verbose test.apk
 zipalign -c -P 16 4 test.apk

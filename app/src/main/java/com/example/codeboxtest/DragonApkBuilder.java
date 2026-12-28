@@ -223,14 +223,18 @@ public final class DragonApkBuilder {
             if (sources.isEmpty()) throw new IOException("Не найдено ни одного Java-файла");
             sortFiles(sources);
             log.append("Исходников Java (включая R.java): ").append(sources.size()).append('\n');
-            cache.inputs("java",src,sourcesUnder(src,sources));
+            String toolKey=cache.key("java8-g-source-v1",androidJar,ecjDex,d8Jar);
             cache.inputs("generated",generatedJavaDir,sourcesUnder(generatedJavaDir,sources));
             cache.inputs("jars",safeProject,localJars);
             cache.inputs("aars",safeProject,inputs.aars);
-            String dexKey = cache.key("java8-api-"+inputs.min+"-"+inputs.mode, androidJar, ecjDex, d8Jar);
+            String javaKey=cache.key(toolKey);
+            cache.inputs("java",src,sourcesUnder(src,sources));
+            String dexKey=cache.key(javaKey+"-"+inputs.min+"-"+inputs.mode);
             cache.mark("Проверка исходников и инструментов");
             if (!cache.restore(".dex",dexKey,dexDir)) {
-                compileJava(app, ecjDex, androidJar, classesDir, sources, inputs, log);
+                final Context ctx=app;
+                new DragonIncremental(cache,javaKey,src,sources,classesDir,log,(batch,out,report)->
+                    compileJava(ctx,ecjDex,androidJar,out,batch,inputs,report,toolKey)).compile();
                 List<File> classes = new ArrayList<File>();
                 findFiles(classesDir, classes, ".class", 0, MAX_JAVA_SOURCES * 6);
                 if (classes.isEmpty()) throw new IOException("ECJ не создал CLASS-файлы");
@@ -240,7 +244,7 @@ public final class DragonApkBuilder {
                 cache.mark("ECJ");
                 stage = "Компиляция DEX ("+inputs.compiler()+")"; progress("Создание DEX…");
                 log.append("=== 4. D8: CLASS -> DEX ===\n");
-                compileDex(app, tools, androidJar, dexDir, classes, inputs, log);
+                compileDex(app, tools, androidJar, dexDir, classes, inputs, log,toolKey);
                 cache.mark(inputs.compiler());
                 requireDexFile(new File(dexDir,"classes.dex"));
                 cache.save(".dex",dexKey,dexDir);
@@ -455,11 +459,24 @@ public final class DragonApkBuilder {
         return "\"" + file.getAbsolutePath().replace("\"", "") + "\"";
     }
 
+    private static final java.util.Map<String,java.lang.ref.WeakReference<ClassLoader>> loaders=new java.util.HashMap<>();
+    private static String loadedVersion="";
+    private static synchronized ClassLoader compilerLoader(Context app,File archive,String version) {
+        if(!loadedVersion.equals(version)) {loaders.clear();loadedVersion=version;}
+        String path=archive.getAbsolutePath();
+        java.lang.ref.WeakReference<ClassLoader> ref=loaders.get(path);
+        ClassLoader loader=ref==null?null:ref.get();
+        if(loader==null) {
+            loader=new DexClassLoader(path,app.getCodeCacheDir().getAbsolutePath(),null,app.getClassLoader());
+            loaders.put(path,new java.lang.ref.WeakReference<>(loader));
+        }
+        return loader;
+    }
+
     private static void compileJava(Context app, File ecjArchive, File androidJar, File outputDir,
-                                    List<File> sources, DragonInputs inputs, StringBuilder log)
+                                    List<File> sources, DragonInputs inputs, StringBuilder log,String toolKey)
             throws Exception {
-        DexClassLoader loader = new DexClassLoader(ecjArchive.getAbsolutePath(),
-                app.getCodeCacheDir().getAbsolutePath(), null, app.getClassLoader());
+        ClassLoader loader=compilerLoader(app,ecjArchive,toolKey);
         Class<?> batch = loader.loadClass("org.eclipse.jdt.core.compiler.batch.BatchCompiler");
         Method compile = null;
         for (Method method : batch.getMethods()) {
@@ -472,8 +489,9 @@ public final class DragonApkBuilder {
             }
         }
         if (compile == null) throw new NoSuchMethodException("BatchCompiler.compile(...)");
-        StringBuilder args = new StringBuilder("-source 8 -target 8 -proc:none -encoding UTF-8 -classpath ");
+        StringBuilder args = new StringBuilder("-source 8 -target 8 -g:lines,source -proc:none -encoding UTF-8 -classpath ");
         args.append('"').append(androidJar.getAbsolutePath());
+        args.append(File.pathSeparator).append(outputDir.getAbsolutePath());
         for(File jar:inputs.jars) args.append(File.pathSeparator).append(jar.getAbsolutePath());
         args.append('"').append(" -d ").append(quote(outputDir));
         for (File source : sources) args.append(' ').append(quote(source));
@@ -493,7 +511,7 @@ public final class DragonApkBuilder {
     }
 
     private static void compileDex(Context context, File tools, File androidJar, File outputDir,
-                                   List<File> classes, DragonInputs inputs, StringBuilder log)
+                                   List<File> classes, DragonInputs inputs, StringBuilder log,String toolKey)
             throws Exception {
         ClassLoader loader = context.getClassLoader();
         String engine=inputs.compiler();
@@ -504,8 +522,7 @@ public final class DragonApkBuilder {
         } catch (ClassNotFoundException ignored) {
             File jar = new File(tools, "d8.jar");
             requireDexEntry(jar, "d8.jar");
-            loader = new DexClassLoader(jar.getAbsolutePath(),
-                    context.getCodeCacheDir().getAbsolutePath(), null, loader);
+            loader=compilerLoader(context,jar,toolKey);
             d8 = loader.loadClass("com.android.tools.r8."+engine);
             log.append(engine).append(": загружен из build-tools/d8.jar\n");
         }
