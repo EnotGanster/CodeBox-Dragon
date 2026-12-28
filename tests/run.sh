@@ -1,0 +1,33 @@
+#!/bin/bash
+set -euo pipefail
+: "${ANDROID_JAR:?Set ANDROID_JAR and put Android build-tools on PATH}"
+root=$(cd "$(dirname "$0")/.." && pwd)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp"
+mkdir -p classes app/src/main/jniLibs/arm64-v8a app/libs dex one two assets Sample
+cp "$root/app/src/main/jniLibs/arm64-v8a/libaapt2.so" app/src/main/jniLibs/arm64-v8a/libprobe.so
+echo test >assets/probe.txt
+printf 'minSdk = 26\ntargetSdk = 34\ncompileSdk = 35\n' >app/build.gradle.kts
+echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="test.dragon" android:versionCode="1"><uses-sdk android:minSdkVersion="26"/><application/></manifest>' >AndroidManifest.xml
+for format in res proto; do
+    flags=()
+    if [ "$format" = proto ]; then flags+=(--proto-format); fi
+    aapt2 link -I "$ANDROID_JAR" --manifest AndroidManifest.xml -A assets --target-sdk-version 34 "${flags[@]}" -o "$format.apk"
+done
+echo 'class First {}' >First.java
+echo 'class Second {}' >Second.java
+javac --release 8 First.java Second.java
+jar cf app/libs/test.jar Second.class
+d8 --min-api 26 --output one First.class
+d8 --min-api 26 --output two app/libs/test.jar
+cp one/classes.dex dex/classes.dex
+cp two/classes.dex dex/classes2.dex
+keytool -genkeypair -alias test -storetype PKCS12 -keyalg RSA -keystore test.p12 -storepass android -dname CN=Test -validity 10
+javac --release 8 -encoding UTF-8 -cp "$ANDROID_JAR" -d classes $(find "$root/app/src/main/java" "$root/tests" -name '*.java')
+for test in EngineTest PackageTest; do
+    java -ea -cp "classes:$ANDROID_JAR" "com.example.codeboxtest.$test"
+done
+apksigner verify --verbose test.apk
+zipalign -c -P 16 4 test.apk
+jarsigner -verify test.aab

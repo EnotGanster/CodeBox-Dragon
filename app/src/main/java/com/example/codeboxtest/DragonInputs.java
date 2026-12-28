@@ -1,0 +1,123 @@
+package com.example.codeboxtest;
+
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.regex.*;
+import java.util.zip.*;
+import javax.xml.parsers.*;
+import org.w3c.dom.*;
+
+final class DragonInputs {
+    private static final String NS="http://schemas.android.com/apk/res/android";
+    int min, target, compile;
+    final List<File> jars=new ArrayList<>();
+    final Map<String,File> libs=new TreeMap<>();
+
+    private static int sdk(String value,int fallback) throws IOException {
+        if(value.isEmpty()) return fallback;
+        if(!value.matches("[1-9][0-9]{0,2}")) throw new IOException("Требуется числовой SDK: "+value);
+        return Integer.parseInt(value);
+    }
+
+    private static int literal(String text,String key) throws IOException {
+        Matcher m=Pattern.compile("(?m)^\\s*"+key+"(?:Version)?(?:\\s*=\\s*|\\s+|\\s*\\(\\s*)([0-9]+)\\s*\\)?\\s*;?\\s*(?://.*)?$").matcher(text);
+        int result=0;
+        while(m.find()) {
+            int v=sdk(m.group(1),0);
+            if(result!=0 && result!=v) throw new IOException("Несколько значений "+key);
+            result=v;
+        }
+        return result;
+    }
+
+    DragonInputs(File project,File manifest,StringBuilder log) throws Exception {
+        File app=new File(project,"app");
+        for(String name:new String[]{"build.gradle","build.gradle.kts"}) {
+            File f=new File(app,name);
+            if(!f.isFile()) continue;
+            if(Files.isSymbolicLink(f.toPath()) || f.length()>1048576) throw new IOException(name);
+            String text=new String(Files.readAllBytes(f.toPath()),"UTF-8").replaceAll("(?s)/\\*.*?\\*/","");
+            min=literal(text,"minSdk");
+            target=literal(text,"targetSdk");
+            compile=literal(text,"compileSdk");
+            break;
+        }
+        if(manifest.length()>2097152) throw new IOException("Слишком большой AndroidManifest.xml");
+        byte[] xml=Files.readAllBytes(manifest.toPath());
+        String raw=new String(xml,"UTF-8");
+        if(raw.contains("<!DOCTYPE") || raw.indexOf(0)>=0) throw new IOException("Требуется UTF-8 XML без DTD");
+        DocumentBuilderFactory factory=DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        DocumentBuilder parser=factory.newDocumentBuilder();
+        parser.setEntityResolver((pub,sys)->{throw new org.xml.sax.SAXException("Внешние ссылки запрещены");});
+        Element root=parser.parse(new ByteArrayInputStream(xml)).getDocumentElement();
+        if(!"manifest".equals(root.getTagName()) || root.getElementsByTagName("application").getLength()!=1)
+            throw new IOException("Проверьте manifest и application");
+        if(root.getAttribute("package").isEmpty()) throw new IOException("Укажите package в AndroidManifest.xml");
+        NodeList uses=root.getElementsByTagName("uses-sdk");
+        if(uses.getLength()>1) throw new IOException("Повтор uses-sdk");
+        if(uses.getLength()==1) {
+            Element u=(Element)uses.item(0);
+            int m=sdk(u.getAttributeNS(NS,"minSdkVersion"),min);
+            int t=sdk(u.getAttributeNS(NS,"targetSdkVersion"),target);
+            if((min!=0 && min!=m)||(target!=0 && target!=t))
+                throw new IOException("SDK в манифесте и Gradle расходятся");
+            min=m;
+            target=t;
+        }
+        if(min==0) min=26;
+        if(target!=0 && target<min) throw new IOException("targetSdk ниже minSdk");
+        log.append("minSdk=").append(min).append(", targetSdk=").append(target==0?"по умолчанию":target)
+           .append(", compileSdk (заявлен)=").append(compile==0?"не указан":compile).append('\n');
+        inspect(new File(app,"libs"),false);
+        inspect(new File(app,"src/main/jniLibs"),true);
+        log.append("JAR: ").append(jars.size()).append(", SO: ").append(libs.size()).append('\n');
+    }
+
+    private void inspect(File folder,boolean nativeDir) throws IOException {
+        if(Files.isSymbolicLink(folder.toPath())) throw new IOException("Ссылка: "+folder);
+        if(!folder.exists()) return;
+        File[] files=folder.listFiles();
+        if(files==null || files.length>256) throw new IOException("Проверьте "+folder);
+        Arrays.sort(files);
+        long total=0;
+        for(File f:files) {
+            if(Files.isSymbolicLink(f.toPath())) throw new IOException("Ссылка: "+f);
+            if(f.getName().startsWith(".")) continue;
+            if(nativeDir) {
+                String abi=f.getName();
+                if(!abi.matches("arm64-v8a|armeabi-v7a|x86|x86_64|riscv64")) throw new IOException("ABI: "+abi);
+                File[] children=f.listFiles();
+                if(children==null || children.length>512) throw new IOException(abi);
+                for(File so:children) {
+                    if(!so.isFile() || Files.isSymbolicLink(so.toPath()) || !so.getName().matches("lib[A-Za-z0-9_.+-]+[.]so"))
+                        throw new IOException("Проверьте "+so);
+                    try(DataInputStream in=new DataInputStream(new FileInputStream(so))) {
+                        byte[] header=new byte[20];
+                        in.readFully(header);
+                        int machine=abi.equals("arm64-v8a")?183:abi.equals("armeabi-v7a")?40:abi.equals("x86")?3:abi.equals("x86_64")?62:243;
+                        if(header[0]!=127 || header[1]!=69 || header[2]!=76 || header[3]!=70 ||
+                           header[4]!=(abi.contains("64")?2:1) || header[5]!=1 || (header[18]&255)!=machine || header[19]!=0)
+                            throw new IOException("ELF не соответствует ABI: "+so);
+                    }
+                    total+=so.length();
+                    libs.put("lib/"+abi+"/"+so.getName(),so);
+                }
+            } else if(f.getName().endsWith(".jar")) {
+                if(!f.isFile() || !f.getName().matches("[A-Za-z0-9_.+ -]+")) throw new IOException("Имя JAR: "+f);
+                try(ZipFile jar=new ZipFile(f)) {
+                    Enumeration<? extends ZipEntry> it=jar.entries();
+                    while(it.hasMoreElements()) {
+                        ZipEntry e=it.nextElement();
+                        if(e.getSize()<0 || e.getName().endsWith(".dex")) throw new IOException("Нужен JAR с CLASS: "+f);
+                        total+=e.getSize();
+                        if(total>250L*1024*1024) throw new IOException("Распакованные JAR превышают лимит");
+                    }
+                }
+                jars.add(f);
+            } else if(f.getName().endsWith(".aar")) throw new IOException("Для AAR требуется слияние ресурсов и манифестов: "+f);
+            if(total>250L*1024*1024) throw new IOException("Превышен лимит библиотек");
+        }
+    }
+}

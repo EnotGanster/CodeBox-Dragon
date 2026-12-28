@@ -120,7 +120,7 @@ public final class DragonAabArchiveBuilder {
         }
     }
 
-    private static int buildArchive(File module, File target, StringBuilder log)
+    static int buildArchive(File module, File target, StringBuilder log)
             throws IOException {
         Set<String> names = new HashSet<String>();
         boolean manifestFound = false;
@@ -195,7 +195,7 @@ public final class DragonAabArchiveBuilder {
         return count;
     }
 
-    private static void verifyArchive(File archive, int expectedModuleCount)
+    static void verifyArchive(File archive, int expectedModuleCount)
             throws IOException {
         int count = 0;
         boolean manifest = false, resources = false, dex = false, config = false;

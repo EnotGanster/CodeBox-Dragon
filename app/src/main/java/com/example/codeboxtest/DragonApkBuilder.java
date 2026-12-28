@@ -48,7 +48,6 @@ public final class DragonApkBuilder {
     interface Observer { void update(String stage); }
     static final ThreadLocal<Observer> observer=new ThreadLocal<>();
     static void progress(String stage){if(observer.get()!=null)observer.get().update(stage);}
-    private static final int MIN_API = 26;
     private static final int MAX_DEPTH = 40;
     private static final int MAX_JAVA_SOURCES = 5000;
     private static final int MAX_FLAT_FILES = 10000;
@@ -116,6 +115,7 @@ public final class DragonApkBuilder {
             requirePathInsideProject(safeProject, manifest);
             requirePathInsideProject(safeProject, src);
             if (res.exists()) requirePathInsideProject(safeProject, res);
+            DragonInputs inputs = new DragonInputs(safeProject,manifest,log);
             File tools = new File(app.getFilesDir(), "build-tools");
             File aapt2 = DragonNativeAapt2Probe.requireExecutable(app);
             log.append("Путь AAPT2: ").append(aapt2).append("\n");
@@ -135,7 +135,7 @@ public final class DragonApkBuilder {
             log.append("AAPT2: ").append(aapt2.length()).append(" байт\n");
             log.append("ECJ DEX: ").append(ecjDex.length()).append(" байт\n");
             log.append("D8: ").append(d8Jar.length()).append(" байт\n");
-            log.append("minSdk для D8: ").append(MIN_API).append("\n\n");
+            log.append("minSdk для D8: ").append(inputs.min).append("\n\n");
 
             work = Files.createTempDirectory(app.getCacheDir().toPath(), "dragon-apk-").toFile();
             File flatsDir = directory(work, "flats");
@@ -183,6 +183,8 @@ public final class DragonApkBuilder {
                     resourceApk.getAbsolutePath(), "-I", androidJar.getAbsolutePath(),
                     "--manifest", manifest.getAbsolutePath(), "--java",
                     generatedJavaDir.getAbsolutePath());
+            Collections.addAll(link,"--min-sdk-version",Integer.toString(inputs.min));
+            if(inputs.target>0) Collections.addAll(link,"--target-sdk-version",Integer.toString(inputs.target));
             if (module) link.add("--proto-format");
             {
                 File assets = new File(safeProject, "app/src/main/assets");
@@ -197,9 +199,6 @@ public final class DragonApkBuilder {
                     }
                     Collections.addAll(link, "-A", assets.getAbsolutePath());
                 }
-                File libs = new File(safeProject, "app/src/main/jniLibs");
-                if (libs.exists() && (libs.list() == null || libs.list().length != 0))
-                    throw new IOException("Сборка AAB с jniLibs пока не поддерживается");
             }
             for (File flat : flats) link.add(flat.getAbsolutePath());
             execAapt(link, work, new File(work, "aapt-link.log"), log);
@@ -217,10 +216,11 @@ public final class DragonApkBuilder {
             log.append("Исходников Java (включая R.java): ").append(sources.size()).append('\n');
             cache.inputs("java",src,sourcesUnder(src,sources));
             cache.inputs("generated",generatedJavaDir,sourcesUnder(generatedJavaDir,sources));
-            String dexKey = cache.key("java8-api-"+MIN_API, androidJar, ecjDex, d8Jar);
+            cache.inputs("jars",safeProject,inputs.jars);
+            String dexKey = cache.key("java8-api-"+inputs.min, androidJar, ecjDex, d8Jar);
             cache.mark("Проверка исходников и инструментов");
             if (!cache.restore(".dex",dexKey,dexDir)) {
-                compileJava(app, ecjDex, androidJar, classesDir, sources, log);
+                compileJava(app, ecjDex, androidJar, classesDir, sources, inputs, log);
                 List<File> classes = new ArrayList<File>();
                 findFiles(classesDir, classes, ".class", 0, MAX_JAVA_SOURCES * 6);
                 if (classes.isEmpty()) throw new IOException("ECJ не создал CLASS-файлы");
@@ -230,12 +230,21 @@ public final class DragonApkBuilder {
                 cache.mark("ECJ");
                 stage = "Компиляция DEX (D8)"; progress("Создание DEX…");
                 log.append("=== 4. D8: CLASS -> DEX ===\n");
-                compileDex(app, tools, androidJar, dexDir, classes, log);
+                compileDex(app, tools, androidJar, dexDir, classes, inputs, log);
                 cache.mark("D8");
                 requireDexFile(new File(dexDir,"classes.dex"));
                 cache.save(".dex",dexKey,dexDir);
             }
-            File dex = new File(dexDir, "classes.dex");
+            File[] dexFiles=dexDir.listFiles();
+            if(dexFiles==null || dexFiles.length==0 || dexFiles.length>1024) throw new IOException("Состав DEX");
+            if(inputs.min<21 && dexFiles.length>1) throw new IOException("MultiDex до API 21 требует загрузчика");
+            for(int i=1;i<=dexFiles.length;i++) {
+                File part=new File(dexDir,i==1?"classes.dex":"classes"+i+".dex");
+                requireDexFile(part);
+                dexFiles[i-1]=part;
+            }
+            log.append("Файлов DEX: ").append(dexFiles.length).append('\n');
+            File dex = dexFiles[0];
             requireDexFile(dex);
             log.append("classes.dex: ").append(dex.length()).append(" байт\n\n");
 
@@ -250,14 +259,14 @@ public final class DragonApkBuilder {
             }
             if (module) {
                 stage = "Упаковка базового модуля"; progress("Подготовка модуля…");
-                File result = DragonAabModuleBuilder.pack(resourceApk, dexDir, outputDir);
+                File result = DragonAabModuleBuilder.pack(resourceApk, dexDir, outputDir, inputs.libs);
                 cache.mark("Модуль AAB");
                 log.append("Готов базовый модуль: ").append(result.getName());
                 return new Result(true, stage, log.toString(), result);
             }
             File pending = File.createTempFile(".dragon-unsigned-", ".apk", outputDir);
             try {
-                packageUnsigned(resourceApk, dex, pending);
+                packageUnsigned(resourceApk, dexFiles, inputs.libs, pending);
                 verifyUnsigned(pending);
                 cache.mark("Упаковка и проверка APK");
                 unsigned = new File(outputDir, safeProject.getName() + "-unsigned.apk");
@@ -426,7 +435,7 @@ public final class DragonApkBuilder {
     }
 
     private static void compileJava(Context app, File ecjArchive, File androidJar, File outputDir,
-                                    List<File> sources, StringBuilder log)
+                                    List<File> sources, DragonInputs inputs, StringBuilder log)
             throws Exception {
         DexClassLoader loader = new DexClassLoader(ecjArchive.getAbsolutePath(),
                 app.getCodeCacheDir().getAbsolutePath(), null, app.getClassLoader());
@@ -443,7 +452,9 @@ public final class DragonApkBuilder {
         }
         if (compile == null) throw new NoSuchMethodException("BatchCompiler.compile(...)");
         StringBuilder args = new StringBuilder("-source 8 -target 8 -proc:none -encoding UTF-8 -classpath ");
-        args.append(quote(androidJar)).append(" -d ").append(quote(outputDir));
+        args.append('"').append(androidJar.getAbsolutePath());
+        for(File jar:inputs.jars) args.append(File.pathSeparator).append(jar.getAbsolutePath());
+        args.append('"').append(" -d ").append(quote(outputDir));
         for (File source : sources) args.append(' ').append(quote(source));
         StringWriter stdout = new StringWriter();
         StringWriter stderr = new StringWriter();
@@ -461,7 +472,7 @@ public final class DragonApkBuilder {
     }
 
     private static void compileDex(Context context, File tools, File androidJar, File outputDir,
-                                   List<File> classes, StringBuilder log)
+                                   List<File> classes, DragonInputs inputs, StringBuilder log)
             throws Exception {
         ClassLoader loader = context.getClassLoader();
         Class<?> d8;
@@ -479,10 +490,11 @@ public final class DragonApkBuilder {
         Class<?> command = loader.loadClass("com.android.tools.r8.D8Command");
         Class<?> origin = loader.loadClass("com.android.tools.r8.origin.Origin");
         ArrayList<String> args = new ArrayList<String>();
-        Collections.addAll(args, "--min-api", Integer.toString(MIN_API),
+        Collections.addAll(args, "--min-api", Integer.toString(inputs.min),
                 "--lib", androidJar.getAbsolutePath(),
                 "--output", outputDir.getAbsolutePath());
         for (File file : classes) args.add(file.getAbsolutePath());
+        for(File jar:inputs.jars) args.add(jar.getAbsolutePath());
         Method parse = command.getMethod("parse", String[].class, origin);
         Object unknown = origin.getMethod("unknown").invoke(null);
         Object builder = parse.invoke(null, (Object) args.toArray(new String[0]), unknown);
@@ -502,7 +514,7 @@ public final class DragonApkBuilder {
         }
     }
 
-    private static void packageUnsigned(File resourceApk, File dex, File result)
+    static void packageUnsigned(File resourceApk, File[] dexFiles, java.util.Map<String,File> libs, File result)
             throws IOException {
         try (ZipFile input = new ZipFile(resourceApk);
              CountingOutputStream count = new CountingOutputStream(
@@ -518,7 +530,7 @@ public final class DragonApkBuilder {
                 ZipEntry old = entries.nextElement();
                 if (old.isDirectory()) continue;
                 String name = old.getName();
-                if ("classes.dex".equals(name) || !safeZipPath(name) || !names.add(name)) {
+                if (name.matches("classes[0-9]*[.]dex") || name.startsWith("lib/") || !safeZipPath(name) || !names.add(name)) {
                     throw new IOException("Небезопасный или повторный путь в ресурсе APK: " + name);
                 }
                 if (old.getSize() < 0 || old.getSize() > MAX_ZIP_BYTES || old.getCrc() < 0) {
@@ -533,7 +545,7 @@ public final class DragonApkBuilder {
                     next.setSize(old.getSize());
                     next.setCompressedSize(old.getSize());
                     next.setCrc(old.getCrc());
-                    setFourByteAlignment(next, count.bytes());
+                    align(next, count.bytes(),4);
                 } else {
                     next.setMethod(ZipEntry.DEFLATED);
                 }
@@ -549,27 +561,48 @@ public final class DragonApkBuilder {
                 }
                 out.closeEntry();
             }
-            ZipEntry dexEntry = new ZipEntry("classes.dex");
-            dexEntry.setMethod(ZipEntry.DEFLATED);
-            out.putNextEntry(dexEntry);
-            try (InputStream stream = new FileInputStream(dex)) {
-                int n;
-                while ((n = stream.read(buffer)) != -1) out.write(buffer, 0, n);
+            java.util.Map<String,File> payload=new java.util.LinkedHashMap<>(libs);
+            for(File dex:dexFiles) payload.put(dex.getName(),dex);
+            for(java.util.Map.Entry<String,File> item:payload.entrySet()) {
+                File file=item.getValue();
+                String name=item.getKey();
+                if(!safeZipPath(name) || !names.add(name) || ++entryCount>MAX_ZIP_ENTRIES ||
+                   (totalBytes+=file.length())>MAX_ZIP_BYTES) throw new IOException("Лимит или дубликат: "+name);
+                ZipEntry entry=new ZipEntry(name);
+                if(name.startsWith("lib/")) {
+                    java.util.zip.CRC32 crc=new java.util.zip.CRC32();
+                    try(InputStream stream=new FileInputStream(file)) {
+                        int n;
+                        while((n=stream.read(buffer))!=-1) crc.update(buffer,0,n);
+                    }
+                    entry.setMethod(ZipEntry.STORED);
+                    entry.setSize(file.length());
+                    entry.setCompressedSize(file.length());
+                    entry.setCrc(crc.getValue());
+                    align(entry,count.bytes(),16384);
+                }
+                out.putNextEntry(entry);
+                try(InputStream stream=new FileInputStream(file)) {
+                    int n;
+                    while((n=stream.read(buffer))!=-1) out.write(buffer,0,n);
+                }
+                out.closeEntry();
             }
-            out.closeEntry();
         }
     }
 
     /** Use Android zipalign's documented 0xD935 extra-field ID for stored entries. */
-    private static void setFourByteAlignment(ZipEntry entry, long offset) {
+    private static void align(ZipEntry entry, long offset,int alignment) {
         byte[] fileName = entry.getName().getBytes(StandardCharsets.UTF_8);
         // ZIP local file header: 30 bytes + UTF-8 name + this extra field.
-        int padding = (int) ((4 - ((offset + 30 + fileName.length + 4) % 4)) % 4);
-        byte[] extra = new byte[4 + padding];
-        extra[0] = 0x35;
-        extra[1] = (byte) 0xD9;
-        extra[2] = (byte) padding;
-        extra[3] = 0;
+        int padding=(int)((alignment-((offset+30+fileName.length+6)%alignment))%alignment);
+        byte[] extra=new byte[6+padding];
+        extra[0]=0x35;
+        extra[1]=(byte)0xd9;
+        extra[2]=(byte)(padding+2);
+        extra[3]=(byte)((padding+2)>>>8);
+        extra[4]=(byte)alignment;
+        extra[5]=(byte)(alignment>>>8);
         entry.setExtra(extra);
     }
 

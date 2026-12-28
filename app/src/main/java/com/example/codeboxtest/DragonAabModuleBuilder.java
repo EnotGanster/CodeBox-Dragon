@@ -24,7 +24,7 @@ public final class DragonAabModuleBuilder {
         return new Result(DragonApkBuilder.compileProject(context, project, true));
     }
 
-    static File pack(File proto, File dexDir, File out) throws IOException {
+    static File pack(File proto, File dexDir, File out, Map<String,File> libs) throws IOException {
         if (!out.getName().matches("[A-Za-z][A-Za-z0-9_]{0,49}") ||
                 !out.getCanonicalFile().equals(out.getAbsoluteFile()))
             throw new IOException("Недопустимый путь модуля");
@@ -52,6 +52,11 @@ public final class DragonAabModuleBuilder {
                 }
                 if (!names.contains("manifest/AndroidManifest.xml") || !names.contains("resources.pb"))
                     throw new IOException("Нужны манифест и resources.pb от AAPT2 --proto-format");
+                for(Map.Entry<String,File> lib:libs.entrySet()) {
+                    try(InputStream in=new FileInputStream(lib.getValue())) {
+                        left=add(zip,names,lib.getKey(),in,left,-1);
+                    }
+                }
                 File[] files = dexDir.listFiles();
                 if (files == null || files.length == 0) throw new IOException("Нет DEX");
                 for (int i = 1; i <= files.length; i++) {

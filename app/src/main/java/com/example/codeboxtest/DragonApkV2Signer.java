@@ -334,7 +334,7 @@ public final class DragonApkV2Signer {
     }
 
     /** ZIP32 EOCD search; ZIP64 and multi-disk are intentionally unsupported. */
-    private static ZipParts locateZip(File file) throws IOException {
+    static ZipParts locateZip(File file) throws IOException {
         try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
             long length = in.length();
             int window = (int)Math.min(length, 65557L);
