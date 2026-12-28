@@ -11,6 +11,8 @@ import org.w3c.dom.*;
 final class DragonInputs {
     private static final String NS="http://schemas.android.com/apk/res/android";
     int min, target, compile;
+    String mode="debug";
+    String compiler() { return mode.equals("r8")?"R8":"D8"; }
     final List<File> jars=new ArrayList<>();
     final Map<String,File> libs=new TreeMap<>();
 
@@ -33,6 +35,16 @@ final class DragonInputs {
 
     DragonInputs(File project,File manifest,StringBuilder log) throws Exception {
         File app=new File(project,"app");
+        File settings=new File(project,"dragon.properties");
+        if(settings.exists()) {
+            if(!settings.isFile() || Files.isSymbolicLink(settings.toPath()) || settings.length()>65536)
+                throw new IOException("Проверьте dragon.properties");
+            Properties config=new Properties();
+            try(InputStream stream=new FileInputStream(settings)) {config.load(stream);}
+            mode=config.getProperty("mode","debug").trim();
+            if(!mode.matches("debug|release|r8")) throw new IOException("mode: debug, release или r8");
+        }
+        log.append("Режим: ").append(mode).append('\n');
         for(String name:new String[]{"build.gradle","build.gradle.kts"}) {
             File f=new File(app,name);
             if(!f.isFile()) continue;

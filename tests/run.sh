@@ -25,8 +25,9 @@ cp one/classes.dex dex/classes.dex
 cp two/classes.dex dex/classes2.dex
 keytool -genkeypair -alias test -storetype PKCS12 -keyalg RSA -keystore test.p12 -storepass android -dname CN=Test -validity 10
 javac --release 8 -encoding UTF-8 -cp "$ANDROID_JAR" -d classes $(find "$root/app/src/main/java" "$root/tests" -name '*.java')
+cat "$root"/app/src/main/res/raw/dragon_tool_d8*.bin > d8.jar
 for test in EngineTest RecoveryTest PackageTest; do
-    java -ea -cp "classes:$ANDROID_JAR" "com.example.codeboxtest.$test"
+    java -ea -cp "classes:$ANDROID_JAR:d8.jar" "com.example.codeboxtest.$test" "$ANDROID_JAR"
 done
 apksigner verify --verbose test.apk
 zipalign -c -P 16 4 test.apk

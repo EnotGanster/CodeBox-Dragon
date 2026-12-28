@@ -18,6 +18,16 @@ public final class PackageTest {
         DragonInputs inputs=new DragonInputs(f("."),f("AndroidManifest.xml"),log);
         assert inputs.min==26 && inputs.target==34 && inputs.compile==35;
         assert inputs.libs.size()==1 && inputs.jars.size()==1;
+        for(String mode:new String[]{"debug","release","r8"}) {
+            inputs.mode=mode;
+            File out=f(mode);
+            assert out.mkdir();
+            DragonApkBuilder.runDex(PackageTest.class.getClassLoader(),
+                 Class.forName("com.android.tools.r8."+inputs.compiler()),f(args[0]),out,
+                 java.util.Collections.singletonList(f("First.class")),inputs,log);
+            assert new File(out,"classes.dex").length()>112;
+            System.out.println("PASS "+mode);
+        }
         File[] dex={f("dex/classes.dex"),f("dex/classes2.dex")};
         File apk=f("unsigned.apk"), signed=f("test.apk");
         DragonApkBuilder.packageUnsigned(f("res.apk"),dex,inputs.libs,apk);

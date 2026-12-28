@@ -116,6 +116,11 @@ public final class DragonApkBuilder {
             requirePathInsideProject(safeProject, src);
             if (res.exists()) requirePathInsideProject(safeProject, res);
             DragonInputs inputs = new DragonInputs(safeProject,manifest,log);
+            List<File> kotlin=new ArrayList<>();
+            findFiles(src,kotlin,".kt",0,MAX_JAVA_SOURCES);
+            File ktDir=new File(safeProject,"app/src/main/kotlin");
+            if(ktDir.exists()) findFiles(ktDir,kotlin,".kt",0,MAX_JAVA_SOURCES);
+            if(!kotlin.isEmpty()) throw new IOException("Найден Kotlin, требуется компилятор Kotlin: "+kotlin.get(0).getName());
             File tools = new File(app.getFilesDir(), "build-tools");
             File aapt2 = DragonNativeAapt2Probe.requireExecutable(app);
             log.append("Путь AAPT2: ").append(aapt2).append("\n");
@@ -217,7 +222,7 @@ public final class DragonApkBuilder {
             cache.inputs("java",src,sourcesUnder(src,sources));
             cache.inputs("generated",generatedJavaDir,sourcesUnder(generatedJavaDir,sources));
             cache.inputs("jars",safeProject,inputs.jars);
-            String dexKey = cache.key("java8-api-"+inputs.min, androidJar, ecjDex, d8Jar);
+            String dexKey = cache.key("java8-api-"+inputs.min+"-"+inputs.mode, androidJar, ecjDex, d8Jar);
             cache.mark("Проверка исходников и инструментов");
             if (!cache.restore(".dex",dexKey,dexDir)) {
                 compileJava(app, ecjDex, androidJar, classesDir, sources, inputs, log);
@@ -228,10 +233,10 @@ public final class DragonApkBuilder {
                 log.append("Файлов .class: ").append(classes.size()).append("\n\n");
 
                 cache.mark("ECJ");
-                stage = "Компиляция DEX (D8)"; progress("Создание DEX…");
+                stage = "Компиляция DEX ("+inputs.compiler()+")"; progress("Создание DEX…");
                 log.append("=== 4. D8: CLASS -> DEX ===\n");
                 compileDex(app, tools, androidJar, dexDir, classes, inputs, log);
-                cache.mark("D8");
+                cache.mark(inputs.compiler());
                 requireDexFile(new File(dexDir,"classes.dex"));
                 cache.save(".dex",dexKey,dexDir);
             }
@@ -268,6 +273,17 @@ public final class DragonApkBuilder {
             try {
                 packageUnsigned(resourceApk, dexFiles, inputs.libs, pending);
                 verifyUnsigned(pending);
+                try(ZipFile zip=new ZipFile(pending)) {
+                    java.util.Map<String,Long> sizes=new java.util.TreeMap<>();
+                    Enumeration<? extends ZipEntry> it=zip.entries();
+                    while(it.hasMoreElements()) {
+                        ZipEntry entry=it.nextElement();
+                        String name=entry.getName();
+                        String group=name.endsWith(".dex")?"DEX":name.contains("/")?name.substring(0,name.indexOf('/')):"прочее";
+                        sizes.put(group,sizes.getOrDefault(group,0L)+entry.getCompressedSize());
+                    }
+                    log.append("Размеры записей APK в байтах: ").append(sizes).append('\n');
+                }
                 cache.mark("Упаковка и проверка APK");
                 unsigned = new File(outputDir, safeProject.getName() + "-unsigned.apk");
                 if (Files.isSymbolicLink(unsigned.toPath())) {
@@ -475,24 +491,41 @@ public final class DragonApkBuilder {
                                    List<File> classes, DragonInputs inputs, StringBuilder log)
             throws Exception {
         ClassLoader loader = context.getClassLoader();
+        String engine=inputs.compiler();
         Class<?> d8;
         try {
-            d8 = loader.loadClass("com.android.tools.r8.D8");
-            log.append("D8: встроенный класс приложения\n");
+            d8 = loader.loadClass("com.android.tools.r8."+engine);
+            log.append(engine).append(": встроенный класс приложения\n");
         } catch (ClassNotFoundException ignored) {
             File jar = new File(tools, "d8.jar");
             requireDexEntry(jar, "d8.jar");
             loader = new DexClassLoader(jar.getAbsolutePath(),
                     context.getCodeCacheDir().getAbsolutePath(), null, loader);
-            d8 = loader.loadClass("com.android.tools.r8.D8");
-            log.append("D8: загружен из build-tools/d8.jar\n");
+            d8 = loader.loadClass("com.android.tools.r8."+engine);
+            log.append(engine).append(": загружен из build-tools/d8.jar\n");
         }
-        Class<?> command = loader.loadClass("com.android.tools.r8.D8Command");
+        runDex(loader,d8,androidJar,outputDir,classes,inputs,log);
+    }
+
+    static void runDex(ClassLoader loader,Class<?> d8,File androidJar,File outputDir,
+                       List<File> classes,DragonInputs inputs,StringBuilder log) throws Exception {
+        Class<?> command = loader.loadClass("com.android.tools.r8."+inputs.compiler()+"Command");
         Class<?> origin = loader.loadClass("com.android.tools.r8.origin.Origin");
         ArrayList<String> args = new ArrayList<String>();
         Collections.addAll(args, "--min-api", Integer.toString(inputs.min),
                 "--lib", androidJar.getAbsolutePath(),
                 "--output", outputDir.getAbsolutePath());
+        Runtime vm=Runtime.getRuntime();
+        int workers=Math.max(1,Math.min(vm.availableProcessors(),vm.maxMemory()<384L*1024*1024?1:vm.maxMemory()<768L*1024*1024?2:4));
+        log.append("Потоков DEX: ").append(workers).append('\n');
+        Collections.addAll(args,"--thread-count",Integer.toString(workers),
+                           inputs.mode.equals("debug")?"--debug":"--release");
+        if(inputs.mode.equals("r8")) {
+            File rules=new File(outputDir.getParentFile(),"dragon-keep.pro");
+            String keep="-dontobfuscate\n-dontshrink\n-keep,allowoptimization class ** { *; }\n-keepattributes *\n";
+            Files.write(rules.toPath(),keep.getBytes(StandardCharsets.UTF_8));
+            Collections.addAll(args,"--pg-conf",rules.getAbsolutePath());
+        }
         for (File file : classes) args.add(file.getAbsolutePath());
         for(File jar:inputs.jars) args.add(jar.getAbsolutePath());
         Method parse = command.getMethod("parse", String[].class, origin);
@@ -500,7 +533,7 @@ public final class DragonApkBuilder {
         Object builder = parse.invoke(null, (Object) args.toArray(new String[0]), unknown);
         Object options = parse.getReturnType().getMethod("build").invoke(builder);
         d8.getMethod("run", command).invoke(null, options);
-        log.append("D8: успешно завершил компиляцию\n");
+        log.append(inputs.compiler()).append(": успешно завершил компиляцию\n");
     }
 
     private static void requireDexFile(File dex) throws IOException {
