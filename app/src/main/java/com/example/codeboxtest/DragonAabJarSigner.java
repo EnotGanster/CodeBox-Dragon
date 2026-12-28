@@ -341,11 +341,11 @@ public final class DragonAabJarSigner {
                 der(0xA0, cert.getEncoded()), set(signerInfo));
         return seq(oidSigned, der(0xA0, signedData));
     }
-    private static byte[] alg(byte[] identifier) { return seq(identifier, der(0x05, new byte[0])); }
-    private static byte[] seq(byte[]... elements) { return der(0x30, concat(elements)); }
+    static byte[] alg(byte[] identifier) { return seq(identifier, der(0x05, new byte[0])); }
+    static byte[] seq(byte[]... elements) { return der(0x30, concat(elements)); }
     private static byte[] set(byte[]... elements) { return der(0x31, concat(elements)); }
-    private static byte[] integer(BigInteger value) { return der(0x02, value.toByteArray()); }
-    private static byte[] oid(long... parts) {
+    static byte[] integer(BigInteger value) { return der(0x02, value.toByteArray()); }
+    static byte[] oid(long... parts) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         out.write((int) (parts[0] * 40 + parts[1]));
         for (int i = 2; i < parts.length; i++) {
@@ -360,7 +360,7 @@ public final class DragonAabJarSigner {
         }
         return der(0x06, out.toByteArray());
     }
-    private static byte[] der(int tag, byte[] content) {
+    static byte[] der(int tag, byte[] content) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         out.write(tag);
         int n = content.length;

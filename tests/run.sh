@@ -46,9 +46,15 @@ if [[ -n "${FIXTURES:-}" ]]; then cp "$FIXTURES/tracing-1.0.0.pom" .; else curl 
 echo "cd0299a90d4720d78f1cfb5ff7505f4dbc1a70d05fe23fd9f4d4b77ea59ca05e  tracing-1.0.0.pom" | sha256sum -c -
 if [[ -n "${FIXTURES:-}" ]]; then cp "$FIXTURES/tracing-1.0.0.aar" .; else curl -fsSL https://dl.google.com/dl/android/maven2/androidx/tracing/tracing/1.0.0/tracing-1.0.0.aar -o tracing-1.0.0.aar; fi
 echo "07b8b6139665b884a162eccf97891ca50f7f56831233bf25168ae04f7b568612  tracing-1.0.0.aar" | sha256sum -c -
-for test in HealthTest WorkPolicyTest EngineTest IncrementalTest RecoveryTest GitHubTest DependencyTest MavenTest AarTest PackageTest; do
+for test in PortableTest VersionTest HealthTest WorkPolicyTest EngineTest IncrementalTest RecoveryTest GitHubTest DependencyTest MavenTest AarTest PackageTest; do
     java -ea -cp "classes:$ANDROID_JAR:apksig.jar:asm.jar:hostecj.jar:d8.jar" "com.example.codeboxtest.$test" "$ANDROID_JAR" "$(command -v aapt2)"
 done
+for type in PKCS12 JKS; do
+    keytool -list -keystore "$type.key" -storetype "$type" -storepass test-0123456789 -alias dragon >/dev/null
+    apksigner sign --ks "$type.key" --ks-type "$type" --ks-pass pass:test-0123456789 --out "$type.apk" unsigned.apk
+    apksigner verify "$type.apk"
+done
+aapt dump badging versions.apk | grep "versionCode='42'"
 apksigner verify --min-sdk-version 21 --verbose test.apk
 zipalign -c -P 16 4 test.apk
 jarsigner -verify test.aab

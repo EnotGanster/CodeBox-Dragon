@@ -34,7 +34,7 @@ public final class DragonCompilerService extends Service {
             try {
                 File project=new File(getFilesDir(),"projects/"+request.getString("name"));
                 DragonMonitor.retry.set(request.getBoolean("retry"));
-                DragonApkBuilder.Result r=DragonApkBuilder.compileProject(this,project,request.getBoolean("bundle"));
+                DragonApkBuilder.Result r=DragonApkBuilder.compileProject(this,project,request.getBoolean("bundle"),request.getInt("version",0));
                 Files.write(logFile(this,id).toPath(),r.details.getBytes("UTF-8"));
                 if(r.success) {
                     value=r.unsignedApk.getAbsolutePath();
@@ -116,12 +116,13 @@ public final class DragonCompilerService extends Service {
             finish(false,"Сборка отменена");
         }
 
-        File compile(Context context,File project,boolean bundle,boolean retry,StringBuilder report) throws Exception {
+        File compile(Context context,File project,boolean bundle,boolean retry,int version,StringBuilder report) throws Exception {
             Context c=context.getApplicationContext();
             request.putString("id",id);
             request.putString("name",project.getName());
             request.putBoolean("bundle",bundle);
             request.putBoolean("retry",retry);
+            request.putInt("version",version);
             if(!c.bindService(new Intent(c,DragonCompilerService.class),this,Context.BIND_AUTO_CREATE))
                 throw new IOException("Служба компиляции недоступна");
             File log=logFile(c,id);

@@ -439,13 +439,14 @@ final class DragonBuildWindow {
                 }
                 dependencies(project);
                 if(stopQueue)throw new IOException("Очередь остановлена");
+                DragonVersion version=DragonVersion.prepare(project,a.getFilesDir());
                 File compiled=null;
                 for(int attempt=0;attempt<2;attempt++){
                     if(stopQueue)throw new IOException("Очередь остановлена");
                     DragonCompilerService.Job job=new DragonCompilerService.Job(this::stage);
                     compiler=job;
                     try {
-                        compiled=job.compile(a,project,bundle,attempt>0,report);
+                        compiled=job.compile(a,project,bundle,attempt>0,version.code,report);
                         break;
                     } catch(IOException ex) {
                         if(stopQueue || attempt>0 || !(ex.toString()+report).contains("OutOfMemoryError")) throw ex;
@@ -468,6 +469,15 @@ final class DragonBuildWindow {
                     stage("Подпись APK…");
                     DragonApkV2Signer.Result signed=DragonApkV2Signer.sign(a,compiled);
                     report.append(signed.details);if(signed.success)result=signed.signedApk;
+                }
+                if(result!=null && version.code>0) {
+                    try {
+                        version.commit();
+                        report.append("\nversionCode: ").append(version.code);
+                    } catch(IOException e) {
+                        result=null;
+                        throw new IOException("Подпись готова, но счётчик версий не сохранён",e);
+                    }
                 }
                 report.append("\nУпаковка/подпись после компиляции, мс: ")
                     .append(android.os.SystemClock.elapsedRealtime()-signStart);

@@ -10,7 +10,7 @@ import java.security.cert.X509Certificate;
 import java.util.*;
 
 final class DragonSigning {
-    static final int PICK=7482;
+    static final int PICK=7482, CREATE_P12=7483, CREATE_JKS=7484;
     private static final String STORE="dragon-signing-v1";
     private static final Map<String,DragonSigning> keys=new HashMap<>();
     final PrivateKey key;
@@ -70,6 +70,72 @@ final class DragonSigning {
     }
 
     static void choose(Activity a) {
+        String[] actions=DragonPortable.supportsJks()?
+            new String[]{"Открыть ключ или вернуть встроенный","Создать PKCS12","Создать JKS"}:
+            new String[]{"Открыть ключ или вернуть встроенный","Создать PKCS12"};
+        new AlertDialog.Builder(a).setTitle("Ключи подписи").setItems(actions,(dialog,i)->{
+            if(i==0){existing(a);return;}
+            boolean jks=i==2;
+            Intent create=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE,jks?"Dragon.jks":"Dragon.p12");
+            try {a.startActivityForResult(create,jks?CREATE_JKS:CREATE_P12);}
+            catch(ActivityNotFoundException e){Toast.makeText(a,"Нет файлового менеджера",1).show();}
+        }).show();
+    }
+
+    private static EditText secret(Activity a,String hint) {
+        EditText field=new EditText(a);
+        field.setHint(hint);
+        field.setInputType(129);
+        field.setSaveEnabled(false);
+        field.setImportantForAutofill(8);
+        return field;
+    }
+
+    static void create(Activity a,Uri uri,boolean jks) {
+        if(uri==null || !"content".equals(uri.getScheme())) return;
+        LinearLayout form=new LinearLayout(a);
+        form.setOrientation(LinearLayout.VERTICAL);
+        EditText first=secret(a,"Пароль, от 12 символов"),second=secret(a,"Повторите пароль");
+        form.addView(first);form.addView(second);
+        AlertDialog dlg=new AlertDialog.Builder(a).setTitle(jks?"Новый ключ JKS":"Новый ключ PKCS12")
+          .setMessage("Это отдельный ключ для новых приложений. Храните файл вне проекта. Без файла и пароля обновление будет невозможно.")
+          .setView(form).setPositiveButton("Создать",null).setNegativeButton("Отмена",null).create();
+        dlg.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+        dlg.show();
+        dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            if(first.length()<12 || first.length()>256 || !android.text.TextUtils.equals(first.getText(),second.getText())){
+                second.setError("Нужны одинаковые пароли длиной 12–256 символов");return;
+            }
+            char[] pass=new char[first.length()];
+            first.getText().getChars(0,pass.length,pass,0);
+            first.getText().clear();second.getText().clear();dlg.dismiss();
+            Toast.makeText(a,"Создание ключа…",0).show();
+            new Thread(()->{
+                byte[] data=null;
+                try {
+                    data=DragonPortable.create(pass,jks?"JKS":"PKCS12");
+                    ContentResolver resolver=a.getContentResolver();
+                    try(OutputStream out=resolver.openOutputStream(uri,"wt")) {
+                        if(out==null)throw new IOException("Запись недоступна");
+                        out.write(data);
+                    }
+                    DragonSigning saved=DragonPortable.verifyCopy(data,resolver.openInputStream(uri),pass);
+                    a.runOnUiThread(()->{
+                        Toast.makeText(a,"Контейнер сохранён и проверен",1).show();
+                        saved.assign(a);
+                    });
+                } catch(Exception | LinkageError e) {
+                    a.runOnUiThread(()->Toast.makeText(a,"Не удалось создать или проверить контейнер. Ключ не привязан.",1).show());
+                } finally {
+                    Arrays.fill(pass,'\0');
+                    if(data!=null) Arrays.fill(data,(byte)0);
+                }
+            },"DragonKeyCreate").start();
+        });
+    }
+
+    private static void existing(Activity a) {
         SharedPreferences prefs=a.getSharedPreferences(STORE,0);
         String[] bound=prefs.getAll().keySet().toArray(new String[0]);
         if(bound.length==0) { pick(a);return; }
@@ -119,7 +185,7 @@ final class DragonSigning {
                     DragonSigning result=open(data,pass);
                     a.runOnUiThread(()->result.assign(a));
                 } catch(Exception e) {
-                    a.runOnUiThread(()->Toast.makeText(a,"Проверьте пароль и формат. Нужен один RSA-ключ в PKCS12 до 1 МиБ.",1).show());
+                    a.runOnUiThread(()->Toast.makeText(a,"Проверьте пароль и формат. Нужен один RSA-ключ до 1 МиБ. Для JKS требуется поддержка устройства.",1).show());
                 } finally {
                     Arrays.fill(pass,'\0');
                     Arrays.fill(buf,(byte)0);

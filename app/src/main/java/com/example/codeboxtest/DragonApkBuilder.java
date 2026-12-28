@@ -79,6 +79,9 @@ public final class DragonApkBuilder {
     }
 
     static Result compileProject(Context context, File project, boolean module) {
+        return compileProject(context,project,module,0);
+    }
+    static Result compileProject(Context context, File project, boolean module,int versionCode) {
         if (!BUSY.compareAndSet(false, true)) {
             return new Result(false, "Проверка запуска",
                     "Сборка уже выполняется. Дождитесь завершения текущей операции.", null);
@@ -195,6 +198,7 @@ public final class DragonApkBuilder {
                     generatedJavaDir.getAbsolutePath());
             Collections.addAll(link,"--min-sdk-version",Integer.toString(inputs.min));
             if(inputs.target>0) Collections.addAll(link,"--target-sdk-version",Integer.toString(inputs.target));
+            DragonVersion.link(link,versionCode);
             if (module) link.add("--proto-format");
             aar.link(link,aapt2,work,flats,log);
             {
