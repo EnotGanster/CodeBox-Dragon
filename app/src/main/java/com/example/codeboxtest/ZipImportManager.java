@@ -92,6 +92,13 @@ public final class ZipImportManager {
             throw new IOException("Недоступен временный каталог приложения");
         }
 
+        try(InputStream input=context.getContentResolver().openInputStream(uri)){
+            return extractStream(input,root,cache,context.getFilesDir(),overwrite);
+        }
+    }
+
+    static ImportResult extractStream(InputStream input,File root,File cache,File files,boolean overwrite)
+            throws IOException {
         final Path work = Files.createTempDirectory(cache.toPath(), "dragon-zip-");
         final File staged = work.resolve("content").toFile();
         final File backups = work.resolve("backups").toFile();
@@ -100,7 +107,7 @@ public final class ZipImportManager {
             if (!staged.mkdirs() || !backups.mkdirs()) {
                 throw new IOException("Не удалось подготовить временный каталог ZIP");
             }
-            StagedArchive archive = stageArchive(uri, staged);
+            StagedArchive archive = stageArchive(input, staged);
             File content = projectRoot(staged, archive);
             // No project files have been changed at this point.
             preflight(root, archive);
@@ -111,7 +118,7 @@ public final class ZipImportManager {
                 Set<String> paths=new HashSet<>();
                 for(EntryFile e:archive.files) paths.add(e.name);
                 DragonPatch.validate(root,content,paths);
-                DragonCheckpoint.create(context.getFilesDir(),root);
+                DragonCheckpoint.create(files,root);
                 DragonPatch.validate(root,content,paths);
             }
             return apply(root, content, backups, archive, overwrite);
@@ -156,7 +163,7 @@ public final class ZipImportManager {
     }
 
     // Preserve relative paths for partial imports. Strip only an unambiguous project wrapper.
-    private File projectRoot(File stage, StagedArchive archive) throws IOException {
+    private static File projectRoot(File stage, StagedArchive archive) throws IOException {
         final String manifest = "app/src/main/AndroidManifest.xml";
         String prefix = null;
         if (archive.files.isEmpty()) throw new IOException("ZIP не содержит файлов");
@@ -184,14 +191,14 @@ public final class ZipImportManager {
         return new File(stage, prefix);
     }
 
-    private StagedArchive stageArchive(Uri uri, File stage) throws IOException {
+    private static StagedArchive stageArchive(InputStream input, File stage) throws IOException {
         StagedArchive archive = new StagedArchive();
         Set<String> seen = new HashSet<String>();
         long total = 0;
         int entries = 0;
         byte[] buffer = new byte[BUFFER_SIZE];
 
-        try (InputStream input = context.getContentResolver().openInputStream(uri)) {
+        {
             if (input == null) throw new IOException("Не удалось открыть ZIP");
             try (ZipInputStream zip = new ZipInputStream(input)) {
                 ZipEntry entry;
@@ -247,7 +254,7 @@ public final class ZipImportManager {
         return archive;
     }
 
-    private void addFolderNames(Set<String> folders, String name, boolean directory) {
+    private static void addFolderNames(Set<String> folders, String name, boolean directory) {
         String[] parts = name.split("/");
         int count = directory ? parts.length : parts.length - 1;
         StringBuilder path = new StringBuilder();
@@ -258,7 +265,7 @@ public final class ZipImportManager {
         }
     }
 
-    private void preflight(File root, StagedArchive archive) throws IOException {
+    private static void preflight(File root, StagedArchive archive) throws IOException {
         for (String directory : archive.folders) {
             File dest = resolve(root, directory);
             checkExistingParents(root, dest);
@@ -291,7 +298,7 @@ public final class ZipImportManager {
         }
     }
 
-    private ImportResult apply(File root, File staged, File backupDir,
+    private static ImportResult apply(File root, File staged, File backupDir,
                                StagedArchive archive, boolean overwrite) throws IOException {
         List<String> dirs = new ArrayList<String>(archive.folders);
         Collections.sort(dirs, new Comparator<String>() {
@@ -379,7 +386,7 @@ public final class ZipImportManager {
         }
     }
 
-    private IOException rollback(List<Change> changes, List<File> folders) {
+    private static IOException rollback(List<Change> changes, List<File> folders) {
         IOException firstError = null;
         for (int i = changes.size() - 1; i >= 0; --i) {
             Change change = changes.get(i);
@@ -415,7 +422,7 @@ public final class ZipImportManager {
         return firstError;
     }
 
-    private void publish(File temporary, File destination, boolean overwrite) throws IOException {
+    private static void publish(File temporary, File destination, boolean overwrite) throws IOException {
         Path source = temporary.toPath();
         Path target = destination.toPath();
         try {
@@ -431,13 +438,13 @@ public final class ZipImportManager {
         }
     }
 
-    private int depth(String name) {
+    private static int depth(String name) {
         int n = 1;
         for (int i = 0; i < name.length(); i++) if (name.charAt(i) == '/') n++;
         return n;
     }
 
-    private String normalize(String raw) throws IOException {
+    private static String normalize(String raw) throws IOException {
         if (raw == null) throw new IOException("Пустое имя элемента ZIP");
         String name = raw.replace('\\', '/');
         while (name.endsWith("/")) name = name.substring(0, name.length() - 1);
@@ -463,7 +470,7 @@ public final class ZipImportManager {
         return name;
     }
 
-    private File resolve(File root, String name) throws IOException {
+    private static File resolve(File root, String name) throws IOException {
         File target = new File(root, name);
         Path rootPath = root.toPath().toAbsolutePath().normalize();
         Path candidate = target.toPath().toAbsolutePath().normalize();
@@ -473,7 +480,7 @@ public final class ZipImportManager {
         return candidate.toFile();
     }
 
-    private void checkExistingParents(File root, File destination) throws IOException {
+    private static void checkExistingParents(File root, File destination) throws IOException {
         File current = destination;
         while (current != null && !current.equals(root)) {
             if (Files.isSymbolicLink(current.toPath())) {
@@ -487,11 +494,11 @@ public final class ZipImportManager {
         if (current == null) throw new IOException("Путь вне проекта");
     }
 
-    private boolean exists(File file) {
+    private static boolean exists(File file) {
         return Files.exists(file.toPath(), LinkOption.NOFOLLOW_LINKS);
     }
 
-    private void deleteTreeQuietly(File file) {
+    private static void deleteTreeQuietly(File file) {
         if (file == null) return;
         if (file.isDirectory() && !Files.isSymbolicLink(file.toPath())) {
             File[] children = file.listFiles();

@@ -228,7 +228,7 @@ public final class DragonApkBuilder {
             if (sources.isEmpty()) throw new IOException("Не найдено ни одного Java-файла");
             sortFiles(sources);
             log.append("Исходников Java (включая R.java): ").append(sources.size()).append('\n');
-            String toolKey=cache.key("java8-g-source-v1",androidJar,ecjDex,d8Jar);
+            String toolKey=cache.key("java8-g-source-lambda-v2",androidJar,ecjDex,d8Jar);
             cache.inputs("generated",generatedJavaDir,sourcesUnder(generatedJavaDir,sources));
             cache.inputs("jars",safeProject,localJars);
             cache.inputs("aars",safeProject,inputs.aars);
@@ -314,7 +314,7 @@ public final class DragonApkBuilder {
             log.append("Размер: ").append(unsigned.length()).append(" байт\n\n");
             log.append("УСПЕХ: ресурсный APK + classes.dex упакованы.\n");
             log.append("ВНИМАНИЕ: APK НЕ ПОДПИСАН и НЕ ПРЕДНАЗНАЧЕН ДЛЯ УСТАНОВКИ.\n");
-            log.append("Следующий этап: подключение подписи APK и проверки результата.");
+            log.append("Ожидается подпись и проверка результата.");
             return new Result(true, "Неподписанный APK создан", log.toString(), unsigned);
         } catch (InvocationTargetException error) {
             Throwable cause = error.getCause() == null ? error : error.getCause();
@@ -484,7 +484,11 @@ public final class DragonApkBuilder {
     private static void compileJava(Context app, File ecjArchive, File androidJar, File outputDir,
                                     List<File> sources, DragonInputs inputs, StringBuilder log,String toolKey)
             throws Exception {
-        ClassLoader loader=compilerLoader(app,ecjArchive,toolKey);
+        runEcj(compilerLoader(app,ecjArchive,toolKey),androidJar,outputDir,sources,inputs,log);
+    }
+
+    static void runEcj(ClassLoader loader,File androidJar,File outputDir,List<File> sources,
+                       DragonInputs inputs,StringBuilder log) throws Exception {
         Class<?> batch = loader.loadClass("org.eclipse.jdt.core.compiler.batch.BatchCompiler");
         Method compile = null;
         for (Method method : batch.getMethods()) {
@@ -499,6 +503,8 @@ public final class DragonApkBuilder {
         if (compile == null) throw new NoSuchMethodException("BatchCompiler.compile(...)");
         StringBuilder args = new StringBuilder("-source 8 -target 8 -g:lines,source -proc:none -encoding UTF-8 -classpath ");
         args.append('"').append(androidJar.getAbsolutePath());
+        File symbols=DragonLambda.symbols(androidJar,outputDir.getParentFile());
+        if(symbols!=null)args.append(File.pathSeparator).append(symbols.getAbsolutePath());
         args.append(File.pathSeparator).append(outputDir.getAbsolutePath());
         for(File jar:inputs.jars) args.append(File.pathSeparator).append(jar.getAbsolutePath());
         args.append('"').append(" -d ").append(quote(outputDir));
