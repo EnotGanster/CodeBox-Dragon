@@ -424,14 +424,10 @@ public final class DragonApkBuilder {
         err.flush();
         String output = stdout.toString();
         String diagnostics = stderr.toString();
-        if (output.length() > 0) log.append("ECJ stdout:\n").append(shorten(output, 12000));
-        if (diagnostics.length() > 0) log.append("ECJ diagnostics:\n").append(shorten(diagnostics, 16000));
+        if (output.length() > 0) log.append("ECJ stdout:\n").append(output);
+        if (diagnostics.length() > 0) log.append("ECJ diagnostics:\n").append(diagnostics);
         log.append("ECJ result: ").append(ok).append('\n');
         if (!Boolean.TRUE.equals(ok)) throw new IOException("ECJ завершил компиляцию с ошибкой");
-    }
-
-    private static String shorten(String value, int length) {
-        return value.length() > length ? value.substring(0, length) + "\n... вывод обрезан ...\n" : value;
     }
 
     private static void compileDex(Context context, File tools, File androidJar, File outputDir,

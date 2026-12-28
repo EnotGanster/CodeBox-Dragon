@@ -73,6 +73,7 @@ public class MainActivity extends Activity
     private String libraryReturnProjectName;
     private String libraryReturnPath;
     DragonStudio studio;
+    DragonBuildWindow currentBuild;
     void importFromEditor(File f){onEditorClose();pickZip(f);}
     private HomeScreen homeScreen;
     private ProjectsScreen projectsScreen;
@@ -1075,6 +1076,7 @@ public class MainActivity extends Activity
                     @Override public void run() {
                         if (isFinishing()) return;
                         progress.dismiss();
+                        if (installed && currentBuild != null) currentBuild.refresh();
                         if (installed && buildToolsScreen != null) buildToolsScreen.refreshReport();
                         if (installed && settingsScreen != null) settingsScreen.refreshReport();
                         if (installed) DragonStartupCheck.runAsync(getApplicationContext());
@@ -1118,6 +1120,7 @@ public class MainActivity extends Activity
                             return;
                         }
                         progress.dismiss();
+                        if (installed && currentBuild != null) currentBuild.refresh();
                         if (installed && buildToolsScreen != null) buildToolsScreen.refreshReport();
                         if (installed && settingsScreen != null) settingsScreen.refreshReport();
                         if (installed) DragonStartupCheck.runAsync(getApplicationContext());
@@ -1342,7 +1345,7 @@ public class MainActivity extends Activity
         catch (Exception e) { showError("Ошибка открытия сборки", e); }
     }
 
-    private void showBuildTools(File project) throws java.io.IOException {
+    void showBuildTools(File project) throws java.io.IOException {
         showingSettings = false;
         settingsScreen = null;
         File safe = manager.findProject(project.getName());

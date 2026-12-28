@@ -137,7 +137,33 @@ final class DragonStudio {
         }
         page.addView(nav);enter(list);return page;
     }
-    void menu(File f){
+    View menuIcon(final int index,final int ink){
+        final Path path=new Path();
+        String[] shapes={"2,19 2,5 9,5 11,8 20,8 20,11;2,19 5,11 22,11 19,19 2,19", "19.73,9.93 21.88,10.44 21.88,13.56 19.73,14.07 18.93,16.00 20.09,17.88 17.88,20.09 16.00,18.93 14.07,19.73 13.56,21.88 10.44,21.88 9.93,19.73 8.00,18.93 6.12,20.09 3.91,17.88 5.07,16.00 4.27,14.07 2.12,13.56 2.12,10.44 4.27,9.93 5.07,8.00 3.91,6.12 6.12,3.91 8.00,5.07 9.93,4.27 10.44,2.12 13.56,2.12 14.07,4.27 16.00,5.07 17.88,3.91 20.09,6.12 18.93,8.00 19.73,9.93", "12,2 12,15;7,10 12,15 17,10;3,15 3,21 21,21 21,15", "12,16 12,3;7,8 12,3 17,8;3,15 3,21 21,21 21,15", "2,7 12,2 22,7 12,12 2,7;2,12 12,17 22,12;2,17 12,22 22,17", "3,6 21,6;9,6 9,3 15,3 15,6;5,6 6,21 18,21 19,6;10,10 10,17;14,10 14,17"};
+        for(String line:shapes[index].split(";")){
+            boolean first=true;
+            for(String point:line.split(" ")){
+                String[] xy=point.split(",");
+                float x=Float.parseFloat(xy[0]),y=Float.parseFloat(xy[1]);
+                if(first)path.moveTo(x,y);else path.lineTo(x,y);
+                first=false;
+            }
+        }
+        if(index==1)path.addCircle(12,12,3.2f,Path.Direction.CW);
+        final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+        pen.setColor(ink);pen.setStyle(Paint.Style.STROKE);
+        pen.setStrokeJoin(Paint.Join.ROUND);pen.setStrokeCap(Paint.Cap.ROUND);pen.setStrokeWidth(1.8f);
+        View icon=new View(a){
+            @Override protected void onDraw(Canvas c){
+                c.save();c.scale(getWidth()/36f,getHeight()/36f);c.translate(6,6);
+                c.drawPath(path,pen);c.restore();
+            }
+        };
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        icon.setBackground(bg(index==1?0x33ffffff:0xbfffffff,11));
+        return icon;
+    }
+    void menu(final File f){
         new DragonMenu(this,f.getName(),"Мои проекты").project(f,false);
     }
     void error(Exception e){new AlertDialog.Builder(a).setTitle("CodeBox Dragon").setMessage(e.getMessage()==null?e.toString():e.getMessage()).setPositiveButton("Закрыть",null).show();}
@@ -201,7 +227,7 @@ final class DragonStudio {
         t.setHorizontallyScrolling(false);
         t.setMaxLines(1);
         t.setAutoSizeTextTypeUniformWithConfiguration(10,16,1,android.util.TypedValue.COMPLEX_UNIT_DIP);
-        t.setContentDescription("Собрать APK. Удерживайте для выбора формата");
+        t.setContentDescription("Открыть сборку. Удерживайте для выбора формата");
         t.setOnLongClickListener(v->{
             new DragonMenu(this,f.getName(),"Формат сборки").showFormats(f,w);
             return true;
@@ -274,101 +300,12 @@ final class DragonStudio {
     }
     void build(File project,DragonPhoneTabWorkspace w){
         if(w!=null&&!w.ready())return;
-        new Sheet(project).show(false);
+        openBuild(project,w,null);
     }
-    final class Sheet {
-        final File project;
-        final Dialog dialog=new Dialog(a);
-        final LinearLayout panel=box(true);
-        final TextView apk=button("APK",L,v->start(false)),aab=button("AAB",L,v->start(true));
-        final TextView status=text("",18,T,true);
-        final LinearLayout result=box(true);
-        final ProgressBar progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
-        final TextView log=text("",12,T,false);
-        final TextView toggle=button("Журнал сборки                    ⌄",W,v->{
-            log.setVisibility(log.getVisibility()==View.GONE?View.VISIBLE:View.GONE);
-            if(log.isShown())enter(log);
-        });
-        Sheet(File f){project=f;}
-        void show(boolean bundle){
-            if(a.getCurrentFocus()!=null)((android.view.inputmethod.InputMethodManager)a.getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(a.getCurrentFocus().getWindowToken(),0);
-            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-            ScrollView scroll=new ScrollView(a);scroll.addView(panel);
-            panel.setBackground(bg(W,19));pad(panel,12,10);
-            View grip=new View(a);grip.setBackground(bg(0xffd3c8e3,3));
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(d(42),d(5));lp.gravity=Gravity.CENTER_HORIZONTAL;
-            panel.addView(grip,lp);grip.setOnClickListener(v->{if(!running.get())dialog.dismiss();});
-            LinearLayout head=box(false);head.addView(text("Сборка",21,T,true),flex(57));
-            head.addView(apk,d(72),d(36));head.addView(aab,d(72),d(36));panel.addView(head);
-            panel.addView(status,-1,d(48));pad(status,12,0);
-            panel.addView(progress,-1,d(8));panel.addView(result);panel.addView(toggle,-1,d(53));
-            log.setSingleLine(false);log.setTextIsSelectable(true);log.setTypeface(Typeface.MONOSPACE);
-            log.setVisibility(View.GONE);panel.addView(log);
-            dialog.setContentView(scroll);
-            Window win=dialog.getWindow();win.setBackgroundDrawable(new ColorDrawable(0));
-            win.setGravity(Gravity.BOTTOM|Gravity.RIGHT);win.setDimAmount(.06f);
-            dialog.show();
-            int width=a.getResources().getConfiguration().screenWidthDp;
-            win.setLayout(width>=700?a.getResources().getDisplayMetrics().widthPixels-d(Math.min(294,width*28/100)):-1,-2);
-            enter(panel);start(bundle);
-        }
-        void start(boolean bundle){
-            if(!running.compareAndSet(false,true)){Toast.makeText(a,"Сборка уже запущена",0).show();dialog.dismiss();return;}
-            dialog.setCanceledOnTouchOutside(false);dialog.setCancelable(false);apk.setEnabled(false);aab.setEnabled(false);
-            apk.setBackground(bg(bundle?L:V,10));apk.setTextColor(bundle?T:W);
-            aab.setBackground(bg(bundle?V:L,10));aab.setTextColor(bundle?W:T);
-            result.removeAllViews();status.setBackground(bg(L,10));status.setTextColor(V);
-            status.setText(bundle?"Собираем AAB…":"Собираем APK…");
-            progress.setIndeterminate(true);progress.setVisibility(View.VISIBLE);
-            log.setText(project.getName());toggle.setVisibility(View.GONE);log.setVisibility(View.GONE);
-            new Thread(()->{
-                StringBuilder report=new StringBuilder();File file=null;
-                try{
-                    DragonApkBuilder.observer.set(label->a.runOnUiThread(()->{
-                        if(dialog.isShowing()&&!a.isDestroyed())status.setText(label);
-                    }));
-                    for(int i=0;i<300&&DragonApplication.STATUS_RUNNING.equals(DragonApplication.getToolchainStatus(a));i++){
-                        if(i==0)DragonApkBuilder.progress("Подготовка инструментов…");
-                        Thread.sleep(200);
-                    }
-                    if(bundle){
-                        DragonAabModuleBuilder.Result module=DragonAabModuleBuilder.prepare(a,project);
-                        report.append(module.details);
-                        if(module.success){
-                            DragonAabArchiveBuilder.Result archive=DragonAabArchiveBuilder.assemble(a,module.baseModuleZip);
-                            report.append("\n").append(archive.details);
-                            if(archive.success){
-                                DragonApkBuilder.progress("Подпись AAB…");
-                                DragonAabJarSigner.Result signed=DragonAabJarSigner.sign(a,archive.unsignedBundle);
-                                report.append("\n").append(signed.details);if(signed.success)file=signed.signedBundle;
-                            }
-                        }
-                    }else{
-                        DragonApkBuildFlow.Result signed=DragonApkBuildFlow.buildAndSign(a,project);
-                        report.append(signed.details);if(signed.success)file=signed.signedApk;
-                    }
-                }catch(Exception|LinkageError e){report.append("\n").append(e);}
-                finally{DragonApkBuilder.observer.remove();running.set(false);}
-                final File output=file;
-                a.runOnUiThread(()->finish(bundle,output,report.toString()));
-            }).start();
-        }
-        void finish(boolean bundle,File file,String details){
-            if(a.isDestroyed()||a.isFinishing()||!dialog.isShowing())return;
-            dialog.setCancelable(true);dialog.setCanceledOnTouchOutside(true);
-            apk.setEnabled(true);aab.setEnabled(true);progress.setVisibility(View.GONE);
-            toggle.setVisibility(View.VISIBLE);log.setText(details);
-            boolean ok=file!=null&&file.isFile()&&file.length()>0;
-            status.setBackground(bg(ok?0xffdcf9e9:0xffffe7ed,11));status.setTextColor(ok?0xff005532:0xff981c40);
-            status.setText(ok?"✓   Сборка успешна":"Ошибка сборки");
-            if(ok){
-                TextView seal=text(bundle?"Подпись AAB проверена":"Подпись APK v2 проверена",15,0xff087663,true);
-                seal.setGravity(Gravity.CENTER);seal.setSingleLine(false);pad(seal,6,8);result.addView(seal,-1,-2);
-                result.addView(text("   "+file.getName(),16,T,true),-1,d(48));
-                if(bundle)result.addView(button("Сохранить AAB",V,v->save(file)),-1,d(46));
-                else result.addView(pair("Установить",v->DragonTabletApkInstaller.install(a,project,null),"Сохранить",v->save(file),46));
-            }else log.setVisibility(View.VISIBLE);
-            enter(result);
-        }
+    void openBuild(File project,DragonPhoneTabWorkspace editor,Boolean autoStart){
+        View focus=a.getCurrentFocus();
+        if(focus!=null)((android.view.inputmethod.InputMethodManager)a.getSystemService(Context.INPUT_METHOD_SERVICE))
+                .hideSoftInputFromWindow(focus.getWindowToken(),0);
+        new DragonBuildWindow(a,project,editor==null).show(autoStart);
     }
 }

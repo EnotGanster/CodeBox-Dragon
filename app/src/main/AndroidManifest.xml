@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.codeboxtest.preview" android:versionCode="6" android:versionName="1.0-preview11">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.example.codeboxtest.preview" android:versionCode="7" android:versionName="1.0-preview12">
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="28"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <application android:extractNativeLibs="true" android:name="com.example.codeboxtest.DragonApplication" android:theme="@style/DragonTheme" android:label="CodeBox Dragon" android:allowBackup="false" android:icon="@mipmap/ic_codebox_dragon" android:roundIcon="@mipmap/ic_codebox_dragon">

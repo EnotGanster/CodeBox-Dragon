@@ -13,36 +13,22 @@ final class DragonMenu {
     private final MainActivity a;
     private final Dialog dialog;
     private final LinearLayout body;
-    private static final int RED=0xffbc3155, GREEN=0xff087663;
-
     DragonMenu(DragonStudio studio,String title,String category) {
         s=studio; a=s.a;
         dialog=new Dialog(a);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        body=s.box(true);
-        body.setBackground(s.bg(W,24));
-        body.setClipToOutline(true);
-        LinearLayout header=s.box(false);
-        header.setBackground(new LayerDrawable(new Drawable[]{
-            new BitmapDrawable(a.getResources(),s.art(true,510,0,806,150)),
-            new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,new int[]{0xf827124c,0xb43b1560,0x22311958})}));
-        s.pad(header,14,10);
-        LinearLayout names=s.box(true);
-        names.addView(s.text(category,12,0xffffdeac,true));
-        TextView name=s.text(title,21,W,true);
+        body=s.box(true);s.pad(body,10,10);
+        LinearLayout header=s.box(false);s.pad(header,8,0);
+        TextView name=s.text(title,20,T,true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
-        names.addView(name);
-        header.addView(names,new LinearLayout.LayoutParams(0,-2,1));
-        ImageView close=icon("close",W,0x99241044);
+        header.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+        TextView close=s.button("×",W,v->dialog.dismiss());
+        close.setAutoSizeTextTypeWithDefaults(0);close.setTextSize(25);
         close.setContentDescription("Закрыть");
-        close.setOnClickListener(v->dialog.dismiss());
-        header.addView(close,s.d(44),s.d(44));
-        header.setMinimumHeight(s.d(76));
-        body.addView(header,-1,-2);
+        header.addView(close,s.d(48),s.d(48));body.addView(header,-1,-2);
         ScrollView scroll=new ScrollView(a);
-        scroll.addView(body,-1,-2);
-        scroll.setVerticalScrollBarEnabled(false);
-        scroll.setBackground(s.bg(W,24));scroll.setClipToOutline(true);
+        scroll.addView(body,-1,-2);scroll.setVerticalScrollBarEnabled(false);
+        scroll.setBackground(s.bg(W,22));scroll.setClipToOutline(true);
         dialog.setContentView(scroll);
         dialog.setCanceledOnTouchOutside(true);
     }
@@ -56,36 +42,39 @@ final class DragonMenu {
         return v;
     }
     void row(String title,String id,Runnable action){
-        boolean danger=id.equals("delete"), check=id.equals("check"), build=id.equals("build");
-        int color=danger?RED:check?GREEN:V;
-        int fill=danger?0xffffeef2:check?0xffddf7ed:L;
+        int i="open".equals(id)?0:"build".equals(id)?1:"import".equals(id)?2:
+            "export".equals(id)?3:"library".equals(id)?4:"delete".equals(id)?5:-1;
+        int[] fills={0xfff1e9fa,0xff650ccd,0xffe7f7eb,0xffedf3ff,0xfff1e9fa,0xfffff0f1};
+        int[] inks={0xff650ccd,W,0xff14733c,0xff2258a4,0xff650ccd,0xffbb2637};
+        int ink=i<0?V:inks[i];
         LinearLayout row=s.box(false);
-        row.setMinimumHeight(s.d(52));s.pad(row,10,6);
-        row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x34680dcc),
-            s.bg(build?V:danger?0xfffff6f8:0xfff8f6fd,15),null));
-        TextView name=s.text(title,15,build?W:danger||check?color:T,true);
-        name.setSingleLine(false); name.setEllipsize(null);
-        name.setPadding(0,0,s.d(5),0);
-        row.addView(name,new LinearLayout.LayoutParams(0,-2,1));
-        row.addView(icon(id,build?W:color,build?0x33ffffff:fill),s.d(36),s.d(36));
+        row.setMinimumHeight(s.d(56));s.pad(row,10,9);
+        row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x20650ccd),
+                s.bg(i<0?L:fills[i],16),null));
+        View glyph=i<0?icon(id,ink,0xbfffffff):s.menuIcon(i,ink);
+        if(i!=1)row.addView(glyph,s.d(36),s.d(36));
+        TextView name=s.text(title,15,ink,true);
+        name.setSingleLine(false);name.setEllipsize(null);name.setHorizontallyScrolling(false);
+        LinearLayout.LayoutParams text=new LinearLayout.LayoutParams(0,-2,1);
+        text.leftMargin=s.d(i==1?4:10);text.rightMargin=s.d(4);row.addView(name,text);
+        if(i==1)row.addView(glyph,s.d(36),s.d(36));
         row.setOnClickListener(v->{dialog.dismiss();action.run();});
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
-        lp.setMargins(s.d(10),s.d(body.getChildCount()==1?10:5),s.d(10),0);
-        body.addView(row,lp);
+        lp.topMargin=s.d(6);body.addView(row,lp);
     }
     void show(){
-        body.addView(new View(a),1,s.d(10));
         Window w=dialog.getWindow();
-        w.setBackgroundDrawable(new ColorDrawable(0));w.setDimAmount(.44f);
+        w.setBackgroundDrawable(new ColorDrawable(0));w.setDimAmount(.60f);
         dialog.show();
-        int width=a.getResources().getConfiguration().screenWidthDp;
-        w.setLayout(s.d(Math.min(400,width-24)),-2);
+        int width=a.getWindow().getDecorView().getWidth();
+        if(width<=0)width=a.getResources().getDisplayMetrics().widthPixels;
+        w.setLayout(Math.min(s.d(320),width-s.d(26)),-2);
         s.enter(body);
     }
     void project(File f,boolean inside){
         if(inside)row("Проверить проект","check",()->a.onCheckProject(f));
         else row("Открыть","open",()->a.onOpenProject(f));
-        row("Собрать APK / AAB","build",()->new DragonMenu(s,f.getName(),"Формат сборки").showFormats(f,null));
+        row("Собрать APK / AAB","build",()->s.build(f,null));
         row("Импортировать из ZIP","import",()->a.onImportZip(f));
         row("Экспортировать в ZIP","export",()->s.save(f));
         if(inside){
@@ -94,7 +83,7 @@ final class DragonMenu {
             row("Инструменты проекта","tools",()->tools(f));
         }else{
             row("Отправить в библиотеку","library",()->a.onSendProjectToLibrary(f));
-            row("Удалить проект","delete",()->a.onDeleteProject(f));
+            row("Удалить","delete",()->a.onDeleteProject(f));
         }
         show();
     }
@@ -107,9 +96,9 @@ final class DragonMenu {
     }
     void showFormats(File f,DragonPhoneTabWorkspace workspace){
         DragonMenu m=this;
-        m.row("Собрать APK","build",()->s.build(f,workspace));
+        m.row("Собрать APK","build",()->{if(workspace==null||workspace.ready())s.openBuild(f,workspace,false);});
         m.row("Собрать AAB","tools",()->{
-            if(workspace==null||workspace.ready())s.new Sheet(f).show(true);
+            if(workspace==null||workspace.ready())s.openBuild(f,workspace,true);
         });
         m.show();
     }
