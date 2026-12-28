@@ -234,7 +234,7 @@ public final class DragonApkBuilder {
             cache.inputs("aars",safeProject,inputs.aars);
             String javaKey=cache.key(toolKey);
             cache.inputs("java",src,sourcesUnder(src,sources));
-            String dexKey=cache.key(javaKey+"-"+inputs.min+"-"+inputs.mode);
+            String dexKey=cache.key(javaKey+"-"+inputs.min+"-"+inputs.mode+"-r8-v2-"+inputs.roots);
             cache.mark("Проверка исходников и инструментов");
             if (!cache.restore(".dex",dexKey,dexDir)) {
                 DragonMonitor.gate(app,log);
@@ -559,7 +559,7 @@ public final class DragonApkBuilder {
                            inputs.mode.equals("debug")?"--debug":"--release");
         if(inputs.mode.equals("r8")) {
             File rules=new File(outputDir.getParentFile(),"dragon-keep.pro");
-            String keep="-dontobfuscate\n-dontshrink\n-keep,allowoptimization class ** { *; }\n-keepattributes *\n";
+            String keep=inputs.rules();
             Files.write(rules.toPath(),keep.getBytes(StandardCharsets.UTF_8));
             Collections.addAll(args,"--pg-conf",rules.getAbsolutePath());
         }

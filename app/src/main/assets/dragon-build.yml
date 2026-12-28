@@ -1,0 +1,54 @@
+name: Dragon Android
+on:
+  workflow_dispatch:
+    inputs:
+      module:
+        description: Android application module (app or mobile:app)
+        required: true
+        default: app
+        type: string
+      task:
+        required: true
+        type: choice
+        options: [assembleDebug, assembleRelease, bundleDebug, bundleRelease]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+          cache-read-only: true
+      - name: Build selected Android module
+        id: build
+        env:
+          MODULE: ${{ inputs.module }}
+          TASK: ${{ inputs.task }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$MODULE" =~ ^[A-Za-z0-9_-]+(:[A-Za-z0-9_-]+)*$ ]] || exit 2
+          case "$TASK" in
+            assembleDebug|assembleRelease) ext=apk ;;
+            bundleDebug|bundleRelease) ext=aab ;;
+            *) exit 2 ;;
+          esac
+          if [[ -f gradlew ]]; then runner=(bash ./gradlew); else runner=(gradle); fi
+          "${runner[@]}" --no-daemon ":${MODULE}:${TASK}"
+          echo "path=${MODULE//://}/build/outputs/$ext/**/*.$ext" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dragon-${{ inputs.task }}-${{ github.run_id }}
+          path: ${{ steps.build.outputs.path }}
+          if-no-files-found: error
+          retention-days: 3

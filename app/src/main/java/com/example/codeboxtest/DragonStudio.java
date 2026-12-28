@@ -103,6 +103,8 @@ final class DragonStudio {
         LinearLayout actions=pair("＋  Создать",v->a.onCreateProject(),"⤓  Импорт ZIP",v->pickNew(),54);
         actions.getChildAt(2).setOnLongClickListener(v->{pickGitHub();return true;});
         pad(actions,0,14);list.addView(actions);
+        list.addView(button("GitHub  ·  Ветки и сборка",L,v->new DragonRemotePanel(this).open()),-1,d(48));
+        list.addView(button("Обновить инструменты из APK",W,v->refreshTools()),-1,d(46));
         TextView title=text("Недавние",22,T,true);pad(title,6,6);list.addView(title);
         try{
             File[] files=manager.listProjects();
@@ -168,6 +170,24 @@ final class DragonStudio {
         new DragonMenu(this,f.getName(),"Мои проекты").project(f,false);
     }
     void error(Exception e){new AlertDialog.Builder(a).setTitle("CodeBox Dragon").setMessage(e.getMessage()==null?e.toString():e.getMessage()).setPositiveButton("Закрыть",null).show();}
+    private void refreshTools(){
+        new AlertDialog.Builder(a).setTitle("Обновить инструменты?")
+          .setMessage("Заменить Android SDK (android.jar), ECJ, D8 и Bundletool версиями из установленного Dragon? Ручные замены этих файлов будут потеряны.")
+          .setNegativeButton("Отмена",null).setPositiveButton("Обновить",(dialog,i)->{
+            if(!running.compareAndSet(false,true)){error(new IOException("Дождитесь окончания сборки"));return;}
+            ProgressDialog wait=ProgressDialog.show(a,"","Обновление…",true,false);
+            new Thread(()->{
+                try{
+                    DragonToolchainInitializer.Result result=DragonToolchainInitializer.install(a,true);
+                    a.runOnUiThread(()->{
+                        if(!a.isDestroyed())new AlertDialog.Builder(a).setTitle("Обновлено файлов: "+result.installedCount)
+                            .setMessage(result.details).setPositiveButton("Закрыть",null).show();
+                    });
+                }catch(Exception e){a.runOnUiThread(()->{if(!a.isDestroyed())error(e);});}
+                finally{running.set(false);a.runOnUiThread(()->{if(!a.isDestroyed())wait.dismiss();});}
+            },"DragonRefresh").start();
+          }).show();
+    }
     private void pickGitHub(){
         LinearLayout form=new LinearLayout(a);
         form.setOrientation(LinearLayout.VERTICAL);
@@ -209,6 +229,9 @@ final class DragonStudio {
     }
     void transfer(Uri uri,File src,String name){transfer(uri,src,name,null);}
     private void transfer(Uri uri,File src,String name,String github){
+        transfer(uri,src,name,github,null);
+    }
+    void transfer(Uri uri,File src,String name,String github,DragonRemote remote){
         ProgressDialog wait=ProgressDialog.show(a,"",src==null?"Импорт проекта…":"Сохранение…",true,false);
         new Thread(()->{
             File temp=null,created=null;Exception failure=null;
@@ -216,11 +239,11 @@ final class DragonStudio {
             try{
                 if(src==null){
                     created=pm.createEmpty(name);
-                    if(github!=null) {
+                    if(github!=null || remote!=null) {
                         temp=File.createTempFile("github-",".zip",a.getCacheDir());
-                        DragonGitHub.download(github,temp);
+                        if(remote!=null)remote.download(temp);else DragonGitHub.download(github,temp);
                     }
-                    new ZipImportManager(a).extractZipDetailed(github==null?uri:Uri.fromFile(temp),created,false);
+                    new ZipImportManager(a).extractZipDetailed(temp==null?uri:Uri.fromFile(temp),created,false);
                 }else{
                     File file=src;
                     if(src.isDirectory()){

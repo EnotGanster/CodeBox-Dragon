@@ -25,7 +25,10 @@ final class DragonGitHub {
     }
 
     static void download(String value,File output) throws IOException {
-        URL url=archive(value);
+        download(archive(value),output);
+    }
+
+    static void download(URL url,File output) throws IOException {
         try(InputStream in=DragonDependencies.connect(url);OutputStream out=new FileOutputStream(output)) {
             long length=0;
             byte[] buf=new byte[65536];

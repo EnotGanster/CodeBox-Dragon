@@ -117,6 +117,10 @@ public final class DragonToolchainInitializer {
      * Never modifies user projects or files outside the app's private storage.
      */
     public static synchronized Result install(Context context) throws IOException {
+        return install(context,false);
+    }
+
+    static synchronized Result install(Context context,boolean refresh) throws IOException {
         if (context == null) throw new IOException("Отсутствует Context");
         Context app = context.getApplicationContext();
         if (app == null) app = context;
@@ -160,6 +164,11 @@ public final class DragonToolchainInitializer {
                 }
             }
 
+            if(refresh && validExisting && (tool.name.equals("android.jar") ||
+                    tool.name.equals("ecj-dex.jar") || tool.name.equals("d8.jar") || tool.name.equals("bundletool.jar"))) {
+                validExisting=false;
+                report.append("Обновление из APK: ").append(tool.name).append('\n');
+            }
             if (validExisting) {
                 preserved++;
                 report.append("✓ ").append(tool.name)

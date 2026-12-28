@@ -12,6 +12,13 @@ final class DragonInputs {
     private static final String NS="http://schemas.android.com/apk/res/android";
     int min, target, compile;
     String mode="debug";
+    String roots="";
+    String rules(){
+        StringBuilder keep=new StringBuilder("-dontobfuscate\n-keepattributes *\n");
+        if(roots.isEmpty())return keep+"-dontshrink\n-keep,allowoptimization class ** { *; }\n";
+        for(String name:roots.split(","))keep.append("-keep,allowoptimization class ").append(name).append(" { *; }\n");
+        return keep.toString();
+    }
     String compiler() { return mode.equals("r8")?"R8":"D8"; }
     final List<File> aars=new ArrayList<>();
     private long total;
@@ -45,6 +52,13 @@ final class DragonInputs {
             Properties config=new Properties();
             try(InputStream stream=new FileInputStream(settings)) {config.load(stream);}
             mode=config.getProperty("mode","debug").trim();
+            if(mode.equals("r8")){
+                roots=config.getProperty("r8Keep","").trim();
+                if(roots.length()>8192)throw new IOException("Слишком много правил R8");
+                if(!roots.isEmpty())for(String name:roots.split(",",-1))
+                    if(!name.matches("[a-zA-Z_$][a-zA-Z0-9_$.]*([.][*][*])?")||name.contains("..")||name.endsWith("."))
+                        throw new IOException("r8Keep должен содержать классы или пакеты вида com.example.** через запятую");
+            }
             if(!mode.matches("debug|release|r8")) throw new IOException("mode: debug, release или r8");
         }
         log.append("Режим: ").append(mode).append('\n');
