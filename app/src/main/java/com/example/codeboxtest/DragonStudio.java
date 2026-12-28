@@ -192,7 +192,7 @@ final class DragonStudio {
     void save(File f){
         pending=f.getAbsolutePath();
         try{a.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-            .setType(f.isDirectory()?"application/zip":f.getName().endsWith(".apk")?"application/vnd.android.package-archive":"application/octet-stream")
+            .setType((f.isDirectory()||f.getName().endsWith(".zip"))?"application/zip":f.getName().endsWith(".apk")?"application/vnd.android.package-archive":"application/octet-stream")
             .putExtra(Intent.EXTRA_TITLE,f.getName()+(f.isDirectory()?".zip":"")),SAVE);}
         catch(Exception e){pending=null;error(e);}
     }

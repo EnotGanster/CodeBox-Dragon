@@ -498,7 +498,12 @@ public final class DragonApkBuilder {
         args.append(File.pathSeparator).append(outputDir.getAbsolutePath());
         for(File jar:inputs.jars) args.append(File.pathSeparator).append(jar.getAbsolutePath());
         args.append('"').append(" -d ").append(quote(outputDir));
-        for (File source : sources) args.append(' ').append(quote(source));
+        int ordinal=0;
+        for(File source:sources) {
+            File normalized=DragonHealth.withoutBom(source,outputDir.getParentFile(),ordinal++);
+            if(normalized!=source)log.append("UTF-8 BOM удалён в рабочей копии: ").append(source.getName()).append('\n');
+            args.append(' ').append(quote(normalized));
+        }
         StringWriter stdout = new StringWriter();
         StringWriter stderr = new StringWriter();
         PrintWriter out = new PrintWriter(stdout, true);
