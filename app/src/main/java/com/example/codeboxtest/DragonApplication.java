@@ -33,6 +33,16 @@ public final class DragonApplication extends Application {
     public void onCreate() {
         super.onCreate();
         DragonCrashReporter.install(this);
+        // The separate compiler must never re-extract the toolchain in use.
+        if (android.os.Build.VERSION.SDK_INT >= 28) {
+            if (getProcessName().endsWith(":compiler")) return;
+        } else {
+            try (java.io.FileInputStream in=new java.io.FileInputStream("/proc/self/cmdline")) {
+                byte[] buf=new byte[512];
+                int n=in.read(buf);
+                if(n>0 && new String(buf,0,n,"UTF-8").contains(":compiler")) return;
+            } catch(java.io.IOException ignored) { }
+        }
         new Thread(DragonKeys::prepare, "dragon-signing-init").start();
         startToolchainInitialization();
     }

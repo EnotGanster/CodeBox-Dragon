@@ -95,6 +95,11 @@ public final class DragonApkBuilder {
             Context app = context.getApplicationContext();
             if (app == null) app = context;
             File safeProject = checkedProject(app, project);
+            File[] stale = app.getCacheDir().listFiles();
+            if (stale != null) for (File f : stale) {
+                if (f.getName().matches("dragon-apk-[0-9]+|compile-[a-f0-9-]{36}[.]txt")
+                        && System.currentTimeMillis()-f.lastModified()>86400000L) deleteWorkingTree(f,0);
+            }
             DragonStage cache = new DragonStage(app.getCacheDir(), safeProject.getName(), log);
             File manifest = new File(safeProject, "app/src/main/AndroidManifest.xml");
             File src = new File(safeProject, "app/src/main/java");

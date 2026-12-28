@@ -25,6 +25,7 @@ final class DragonBuildWindow {
     private DragonLog log;
     private int priorOrientation;
     private boolean busy;
+    private volatile DragonCompilerService.Job compiler;
     private String phase="IDLE";
     private long startedAt;
     private String summary="";
@@ -300,36 +301,47 @@ final class DragonBuildWindow {
         phase="Подготовка "+(bundle?"AAB":"APK");
         status.setTextColor(-1);
         log=new DragonLog("Проект: "+project.getName()+"\n"+phase+"\n",false);update(3);tick();
+        dialog.setOnKeyListener((v,key,event)->{
+            DragonCompilerService.Job job=compiler;
+            if(key!=KeyEvent.KEYCODE_BACK || job==null) return false;
+            if(event.getAction()==KeyEvent.ACTION_UP)
+                new AlertDialog.Builder(a).setMessage("Остановить компиляцию?")
+                    .setPositiveButton("Остановить",(x,y)->{if(compiler==job)job.cancel();})
+                    .setNegativeButton("Продолжить",null).show();
+            return true;
+        });
         new Thread(new Runnable(){public void run(){
             StringBuilder report=new StringBuilder();File result=null;
             try{
-                DragonApkBuilder.observer.set(new DragonApkBuilder.Observer(){
-                    public void update(String label){stage(label);}
-                });
                 for(int i=0;i<300&&DragonApplication.STATUS_RUNNING.equals(DragonApplication.getToolchainStatus(a));i++){
                     if(i==0)stage("Подготовка инструментов…");
                     Thread.sleep(200);
                 }
+                if(DragonApplication.STATUS_RUNNING.equals(DragonApplication.getToolchainStatus(a)))
+                    throw new IOException("Инструменты ещё не готовы. Повторите сборку.");
+                DragonCompilerService.Job job=new DragonCompilerService.Job(DragonBuildWindow.this::stage);
+                compiler=job;
+                File compiled=job.compile(a,project,bundle,report);
+                compiler=null;
+                long signStart=android.os.SystemClock.elapsedRealtime();
                 if(bundle){
-                    stage("Подготовка AAB…");
-                    DragonAabModuleBuilder.Result module=DragonAabModuleBuilder.prepare(a,project);
-                    report.append(module.details).append('\n');
-                    if(module.success){
-                        stage("Архив AAB…");
-                        DragonAabArchiveBuilder.Result archive=DragonAabArchiveBuilder.assemble(a,module.baseModuleZip);
-                        report.append(archive.details).append('\n');
-                        if(archive.success){
-                            stage("Подпись AAB…");
-                            DragonAabJarSigner.Result signed=DragonAabJarSigner.sign(a,archive.unsignedBundle);
-                            report.append(signed.details);if(signed.success)result=signed.signedBundle;
-                        }
+                    stage("Архив AAB…");
+                    DragonAabArchiveBuilder.Result archive=DragonAabArchiveBuilder.assemble(a,compiled);
+                    report.append(archive.details).append('\n');
+                    if(archive.success){
+                        stage("Подпись AAB…");
+                        DragonAabJarSigner.Result signed=DragonAabJarSigner.sign(a,archive.unsignedBundle);
+                        report.append(signed.details);if(signed.success)result=signed.signedBundle;
                     }
                 }else{
-                    DragonApkBuildFlow.Result signed=DragonApkBuildFlow.buildAndSign(a,project);
+                    stage("Подпись APK…");
+                    DragonApkV2Signer.Result signed=DragonApkV2Signer.sign(a,compiled);
                     report.append(signed.details);if(signed.success)result=signed.signedApk;
                 }
+                report.append("\nУпаковка/подпись после компиляции, мс: ")
+                    .append(android.os.SystemClock.elapsedRealtime()-signStart);
             }catch(Exception|LinkageError e){report.append("\nОШИБКА: ").append(e);}
-            finally{DragonApkBuilder.observer.remove();}
+            finally{compiler=null;}
             final boolean ok=result!=null&&result.isFile()&&result.length()>0;
             if(!ok)report.append("\nСтатус: FAILED");
             final String stats=String.format(Locale.US,"\n%.1f с",(android.os.SystemClock.elapsedRealtime()-startedAt)/1000.0)
