@@ -7,7 +7,6 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -149,11 +148,9 @@ public final class ZipImportManager {
 
     private static final class EntryFile {
         final String name;
-        final boolean directory;
 
-        EntryFile(String name, boolean directory) {
+        EntryFile(String name) {
             this.name = name;
-            this.directory = directory;
         }
     }
 
@@ -178,7 +175,7 @@ public final class ZipImportManager {
             String path = archive.files.get(i).name;
             if (!path.startsWith(prefix))
                 throw new IOException("Есть файлы вне папки проекта: " + path);
-            archive.files.set(i, new EntryFile(path.substring(prefix.length()), false));
+            archive.files.set(i, new EntryFile(path.substring(prefix.length())));
         }
         Set<String> relative = new HashSet<String>();
         for (String path : archive.folders) {
@@ -245,7 +242,7 @@ public final class ZipImportManager {
                             }
                             out.getFD().sync();
                         }
-                        archive.files.add(new EntryFile(name, false));
+                        archive.files.add(new EntryFile(name));
                     }
                     zip.closeEntry();
                 }
@@ -293,6 +290,7 @@ public final class ZipImportManager {
     }
 
     private static final class RollbackFailedException extends IOException {
+        private static final long serialVersionUID=1L;
         RollbackFailedException(String message, Throwable cause) {
             super(message, cause);
         }

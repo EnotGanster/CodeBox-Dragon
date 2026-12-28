@@ -2,7 +2,6 @@ package com.example.codeboxtest;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.ProgressDialog;
 import android.content.DialogInterface;
 import android.widget.Toast;
 
@@ -107,10 +106,9 @@ public final class ProjectLibraryCoordinator {
             return;
         }
         busy = true;
-        final ProgressDialog progress = new ProgressDialog(activity);
+        final DragonProgress progress = new DragonProgress(activity);
         progress.setTitle(title);
         progress.setMessage("Копирование и проверка файлов…");
-        progress.setIndeterminate(true);
         progress.setCancelable(false);
         progress.show();
         new Thread(new Runnable() {

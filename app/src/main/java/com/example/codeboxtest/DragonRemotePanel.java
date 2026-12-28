@@ -22,9 +22,9 @@ final class DragonRemotePanel {
         EditText f=new EditText(a);f.setHint(hint);f.setSingleLine();f.setSaveEnabled(false);
         form.addView(f,-1,-2);return f;
     }
-    private void label(String title){form.addView(studio.text(title,15,studio.T,true),-1,studio.d(40));}
+    private void label(String title){form.addView(studio.text(title,15,DragonStudio.T,true),-1,studio.d(40));}
     private void action(String title,Runnable run){
-        form.addView(studio.button(title,studio.L,v->run.run()),-1,studio.d(47));
+        form.addView(studio.button(title,DragonStudio.L,v->run.run()),-1,studio.d(47));
         form.addView(new android.view.View(a),1,studio.d(6));
     }
     private String value(EditText f){return f.getText().toString().trim();}
@@ -36,7 +36,7 @@ final class DragonRemotePanel {
         new AlertDialog.Builder(a).setTitle("Dragon").setMessage(text).setPositiveButton("Закрыть",null).show();
     }
     private <T> void work(Callable<T> call,Consumer<T> done){
-        ProgressDialog wait=ProgressDialog.show(a,"","Выполняется…",true,false);
+        DragonProgress wait=DragonProgress.open(a,"Выполняется…");
         new Thread(()->{
             try{
                 T result=call.call();

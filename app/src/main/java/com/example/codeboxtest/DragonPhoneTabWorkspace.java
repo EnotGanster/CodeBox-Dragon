@@ -276,6 +276,10 @@ public final class DragonPhoneTabWorkspace {
     }
 
     /** Back closes the current tab, with the editor's existing save prompt. */
+    void receiveDocument(int code,android.net.Uri uri){
+        if(!released && activeEditor!=null)activeEditor.receiveDocument(code,uri);
+    }
+
     public void requestClose() {
         if (activeEditor != null && !released) activeEditor.requestClose();
     }

@@ -35,7 +35,9 @@ public final class DragonCompilerService extends Service {
                 File project=new File(getFilesDir(),"projects/"+request.getString("name"));
                 DragonMonitor.retry.set(request.getBoolean("retry"));
                 DragonApkBuilder.Result r=DragonApkBuilder.compileProject(this,project,request.getBoolean("bundle"),request.getInt("version",0));
-                Files.write(logFile(this,id).toPath(),r.details.getBytes("UTF-8"));
+                try(Writer writer=Files.newBufferedWriter(logFile(this,id).toPath(),java.nio.charset.StandardCharsets.UTF_8)){
+                    writer.write(r.details);
+                }
                 if(r.success) {
                     value=r.unsignedApk.getAbsolutePath();
                     code=DONE;
@@ -131,7 +133,14 @@ public final class DragonCompilerService extends Service {
                     cancel();
                     throw new IOException("Превышено время сборки (15 мин)");
                 }
-                if(log.isFile()) report.append(new String(Files.readAllBytes(log.toPath()),"UTF-8")).append('\n');
+                if(log.isFile()){
+                    try(Reader reader=Files.newBufferedReader(log.toPath(),java.nio.charset.StandardCharsets.UTF_8)){
+                        char[] buf=new char[8192];
+                        int n;
+                        while((n=reader.read(buf))!=-1)report.append(buf,0,n);
+                    }
+                    report.append('\n');
+                }
                 if(!success || cancelled) throw new IOException(cancelled?"Сборка отменена":value);
                 return new File(value);
             } finally {

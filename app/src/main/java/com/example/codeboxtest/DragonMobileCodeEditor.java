@@ -2,7 +2,6 @@ package com.example.codeboxtest;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.Fragment;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -78,32 +77,15 @@ public final class DragonMobileCodeEditor {
         void onEditorClose();
     }
 
-    /** Receives the Android document-picker result without editing MainActivity. */
-    public static final class DocumentBridge extends Fragment {
-        static final int REQUEST_TXT = 937;
-        static final int REQUEST_EXPORT = 938;
-        private DragonMobileCodeEditor editorScreen;
-
-        public DocumentBridge() { }
-        void connect(DragonMobileCodeEditor owner) { editorScreen = owner; }
-        void disconnect(DragonMobileCodeEditor owner) {
-            if (editorScreen == owner) editorScreen = null;
-        }
-
-        @Override public void onActivityResult(int requestCode, int resultCode, Intent data) {
-            super.onActivityResult(requestCode, resultCode, data);
-            if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) return;
-            DragonMobileCodeEditor current = editorScreen;
-            if (current == null || current.released) return;
-            if (requestCode == REQUEST_TXT) current.receiveSelectedTxt(data.getData());
-            else if (requestCode == REQUEST_EXPORT) current.receiveExportDestination(data.getData());
-        }
+    static final int REQUEST_TXT=937, REQUEST_EXPORT=938;
+    void receiveDocument(int code,Uri uri){
+        if(released || uri==null)return;
+        if(code==REQUEST_TXT)receiveSelectedTxt(uri);
+        else if(code==REQUEST_EXPORT)receiveExportDestination(uri);
     }
 
-    private static final String BRIDGE_TAG = "dragon_phone_editor_document_bridge";
     private static final int SUCCESS = 0xFF15834A;
     private static final int FAILURE = 0xFFD33D44;
-    private static final int BG = 0xFFF6F4FB;
     private static final int TEXT = 0xFF192D4B;
     private static final int MUTED = 0xFF728099;
     private static final int PURPLE = 0xFF8059B2;
@@ -141,7 +123,6 @@ public final class DragonMobileCodeEditor {
     private final TextView title;
     private final TextView status;
     private final TextView activityStatus;
-    private DocumentBridge documentBridge;
     private volatile boolean released;
     private String activityKind = "ОТКРЫТ";
     private String activityAt = currentTime();
@@ -332,7 +313,6 @@ public final class DragonMobileCodeEditor {
         });
         updateStatus();
         handler.post(highlightTask);
-        installDocumentBridge();
         // Keep focus on the root when the Activity attaches this view.
         // Tapping into the editor still opens the normal Android keyboard.
         root.requestFocus();
@@ -398,7 +378,6 @@ public final class DragonMobileCodeEditor {
     public void release() {
         released = true;
         handler.removeCallbacks(highlightTask);
-        if (documentBridge != null) documentBridge.disconnect(this);
     }
 
     private void recordUndo(String previous) {
@@ -851,23 +830,6 @@ public final class DragonMobileCodeEditor {
         });
     }
 
-    private void installDocumentBridge() throws IOException {
-        try {
-            Fragment found = activity.getFragmentManager().findFragmentByTag(BRIDGE_TAG);
-            if (found instanceof DocumentBridge) {
-                documentBridge = (DocumentBridge) found;
-            } else {
-                documentBridge = new DocumentBridge();
-                activity.getFragmentManager().beginTransaction()
-                        .add(documentBridge, BRIDGE_TAG).commitAllowingStateLoss();
-                activity.getFragmentManager().executePendingTransactions();
-            }
-            documentBridge.connect(this);
-        } catch (Exception error) {
-            throw new IOException("Не удалось подключить выбор TXT / Java: " + error.getMessage(), error);
-        }
-    }
-
     private void chooseTxtReplacement() {
         if (dirty) {
             new AlertDialog.Builder(activity)
@@ -889,7 +851,7 @@ public final class DragonMobileCodeEditor {
             // Accept the picker result by filename instead of trusting MIME classification.
             intent.setType("*/*");
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            documentBridge.startActivityForResult(intent, DocumentBridge.REQUEST_TXT);
+            activity.startActivityForResult(intent, REQUEST_TXT);
         } catch (Exception error) { showError(error); }
     }
 
@@ -1004,7 +966,7 @@ public final class DragonMobileCodeEditor {
                 create.addCategory(Intent.CATEGORY_OPENABLE);
                 create.setType("text/plain");
                 create.putExtra(Intent.EXTRA_TITLE, displayName);
-                documentBridge.startActivityForResult(create, DocumentBridge.REQUEST_EXPORT);
+                activity.startActivityForResult(create, REQUEST_EXPORT);
             } catch (Exception error) { showError(error); }
             return;
         }

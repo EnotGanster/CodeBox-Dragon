@@ -15,7 +15,7 @@ cat "$raw"/dragon_tool_d8*.bin > d8.jar
 mkdir runner
 cp="$tmp/runner:$tmp/apksig.jar:$tmp/asm.jar:$tmp/hostecj.jar:$tmp/d8.jar:$tmp/android.jar"
 javac --release 8 -encoding UTF-8 -cp "$cp" -d runner $(find "$root/app/src/main/java" -name '*.java') "$root/tests/SelfBuildTest.java"
-java -Xmx512m -ea -cp "$cp" com.example.codeboxtest.SelfBuildTest offline.zip "$tmp/android.jar" "$(command -v aapt2)"
+java -Xmx256m -ea -cp "$cp" com.example.codeboxtest.SelfBuildTest offline.zip "$tmp/android.jar" "$(command -v aapt2)"
 zipalign -c -P 16 4 self.apk
 apksigner verify --min-sdk-version 21 --verbose self.apk
 aapt dump badging self.apk > manifest.txt

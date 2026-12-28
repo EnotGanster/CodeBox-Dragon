@@ -26,7 +26,6 @@ public final class DragonTabletWorkspace {
     private static final int PURPLE = 0xFF6A34C3;
     private static final int NAVY = 0xFF1B2E4D;
     private final Activity activity;
-    private final File project;
     private final Navigation navigation;
     private final LinearLayout root;
     private final FrameLayout explorerHost;
@@ -35,7 +34,6 @@ public final class DragonTabletWorkspace {
 
     public DragonTabletWorkspace(Activity activity, File project, Navigation navigation) {
         this.activity = activity;
-        this.project = project;
         this.navigation = navigation;
         this.wide = DragonTabletLayout.isWideWindow(activity);
 

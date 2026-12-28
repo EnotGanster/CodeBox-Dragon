@@ -12,13 +12,11 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.LinkOption;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -313,7 +311,7 @@ public final class DragonApkBuilder {
             log.append("Готовый файл: ").append(unsigned.getAbsolutePath()).append('\n');
             log.append("Размер: ").append(unsigned.length()).append(" байт\n\n");
             log.append("УСПЕХ: ресурсный APK + classes.dex упакованы.\n");
-            log.append("ВНИМАНИЕ: APK НЕ ПОДПИСАН и НЕ ПРЕДНАЗНАЧЕН ДЛЯ УСТАНОВКИ.\n");
+            log.append("Промежуточный APK без подписи. Для установки используйте подписанный результат.\n");
             log.append("Ожидается подпись и проверка результата.");
             return new Result(true, "Неподписанный APK создан", log.toString(), unsigned);
         } catch (InvocationTargetException error) {
@@ -514,17 +512,15 @@ public final class DragonApkBuilder {
             if(normalized!=source)log.append("UTF-8 BOM удалён в рабочей копии: ").append(source.getName()).append('\n');
             args.append(' ').append(quote(normalized));
         }
-        StringWriter stdout = new StringWriter();
-        StringWriter stderr = new StringWriter();
+        DragonDiagnostics stdout = new DragonDiagnostics();
+        DragonDiagnostics stderr = new DragonDiagnostics();
         PrintWriter out = new PrintWriter(stdout, true);
         PrintWriter err = new PrintWriter(stderr, true);
         Object ok = compile.invoke(null, args.toString(), out, err, null);
         out.flush();
         err.flush();
-        String output = stdout.toString();
-        String diagnostics = stderr.toString();
-        if (output.length() > 0) log.append("ECJ stdout:\n").append(output);
-        if (diagnostics.length() > 0) log.append("ECJ diagnostics:\n").append(diagnostics);
+        stdout.appendTo(log,"ECJ stdout:\n");
+        stderr.appendTo(log,"ECJ diagnostics:\n");
         log.append("ECJ result: ").append(ok).append('\n');
         if (!Boolean.TRUE.equals(ok)) throw new IOException("ECJ завершил компиляцию с ошибкой");
     }

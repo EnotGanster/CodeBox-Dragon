@@ -80,8 +80,20 @@ final class DragonStage {
                 throw new IOException("Лимит кэша");
             if(Files.isSymbolicLink(f.toPath()) || !f.isFile()) throw new IOException("Ссылка");
             File copy=new File(dest,f.getName());
-            Files.copy(f.toPath(),copy.toPath());
-            hash(d,copy,copy.getName());
+            tag(d,copy.getName());
+            MessageDigest part=digest();
+            long expected=f.length(),written=0;
+            try(InputStream in=Files.newInputStream(f.toPath(),LinkOption.NOFOLLOW_LINKS);
+                OutputStream out=Files.newOutputStream(copy.toPath(),StandardOpenOption.CREATE_NEW)){
+                int n;
+                while((n=in.read(buffer))!=-1){
+                    if((written+=n)>expected)throw new IOException("Изменился размер файла кэша");
+                    out.write(buffer,0,n);
+                    part.update(buffer,0,n);
+                }
+            }
+            if(written!=expected)throw new IOException("Неполная копия кэша");
+            d.update(part.digest());
         }
         return hex(d.digest());
     }

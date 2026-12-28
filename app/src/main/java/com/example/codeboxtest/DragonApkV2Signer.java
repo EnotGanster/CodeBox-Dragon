@@ -90,7 +90,7 @@ public final class DragonApkV2Signer {
     static void signWithKey(File unsigned, File destination, PrivateKey key,
                             X509Certificate cert) throws Exception {
         ApkSigner.SignerConfig signer = new ApkSigner.SignerConfig.Builder(
-                "DRAGON", key, Collections.singletonList(cert)).build();
+                "DRAGON", new com.android.apksig.KeyConfig.Jca(key), Collections.singletonList(cert)).build();
         new ApkSigner.Builder(Collections.singletonList(signer))
                 .setInputApk(unsigned).setOutputApk(destination)
                 .setMinSdkVersion(21).setV1SigningEnabled(true)

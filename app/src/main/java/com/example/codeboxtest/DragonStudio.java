@@ -175,7 +175,7 @@ final class DragonStudio {
           .setMessage("Заменить Android SDK (android.jar), ECJ, D8 и Bundletool версиями из установленного Dragon? Ручные замены этих файлов будут потеряны.")
           .setNegativeButton("Отмена",null).setPositiveButton("Обновить",(dialog,i)->{
             if(!running.compareAndSet(false,true)){error(new IOException("Дождитесь окончания сборки"));return;}
-            ProgressDialog wait=ProgressDialog.show(a,"","Обновление…",true,false);
+            DragonProgress wait=DragonProgress.open(a,"Обновление…");
             new Thread(()->{
                 try{
                     DragonToolchainInitializer.Result result=DragonToolchainInitializer.install(a,true);
@@ -232,7 +232,7 @@ final class DragonStudio {
         transfer(uri,src,name,github,null);
     }
     void transfer(Uri uri,File src,String name,String github,DragonRemote remote){
-        ProgressDialog wait=ProgressDialog.show(a,"",src==null?"Импорт проекта…":"Сохранение…",true,false);
+        DragonProgress wait=DragonProgress.open(a,src==null?"Импорт проекта…":"Сохранение…");
         new Thread(()->{
             File temp=null,created=null;Exception failure=null;
             ProjectManager pm=new ProjectManager(a);

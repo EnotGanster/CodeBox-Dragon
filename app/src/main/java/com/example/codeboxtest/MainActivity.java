@@ -3,7 +3,6 @@ package com.example.codeboxtest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.Dialog;
-import android.app.ProgressDialog;
 import android.content.DialogInterface;
 import android.content.ContentResolver;
 import android.content.ContentValues;
@@ -75,8 +74,6 @@ public class MainActivity extends Activity
     DragonStudio studio;
     DragonBuildWindow currentBuild;
     void importFromEditor(File f){onEditorClose();pickZip(f);}
-    private HomeScreen homeScreen;
-    private ProjectsScreen projectsScreen;
     private ProjectExplorerScreen explorerScreen;
     private BuildToolsScreen buildToolsScreen;
     private DragonSettingsScreen settingsScreen;
@@ -181,8 +178,6 @@ public class MainActivity extends Activity
         explorerScreen = null;
         buildToolsScreen = null;
         showingBuildTools = false;
-        projectsScreen = null;
-        homeScreen = null;
         setContentView(studio.home(manager));
     }
 
@@ -202,8 +197,6 @@ public class MainActivity extends Activity
         showingProjects = false;
         showingBuildTools = false;
         explorerProjectName = null;
-        homeScreen = null;
-        projectsScreen = null;
         explorerScreen = null;
         buildToolsScreen = null;
         libraryScreen = new ProjectLibraryScreen(this, libraryManager, this);
@@ -427,8 +420,6 @@ public class MainActivity extends Activity
         libraryScreen = null;
         explorerScreen = null;
         buildToolsScreen = null;
-        homeScreen = null;
-        projectsScreen = null;
         explorerProjectName = null;
         settingsScreen = new DragonSettingsScreen(this, this);
         setContentView(settingsScreen.getView());
@@ -449,12 +440,6 @@ public class MainActivity extends Activity
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
         try { startActivityForResult(intent, requestCode); }
         catch (Exception error) { showError("Ошибка выбора инструмента", error); }
-    }
-
-    private void showPlaceholder(String title) {
-        new AlertDialog.Builder(this).setTitle(title)
-                .setMessage("Раздел подключим на следующем этапе разработки.")
-                .setPositiveButton("OK", null).show();
     }
 
     @Override public void onBackPressed() {
@@ -485,6 +470,10 @@ public class MainActivity extends Activity
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if(requestCode==DragonMobileCodeEditor.REQUEST_TXT || requestCode==DragonMobileCodeEditor.REQUEST_EXPORT){
+            if(mobileEditor!=null && resultCode==RESULT_OK && data!=null)mobileEditor.receiveDocument(requestCode,data.getData());
+            return;
+        }
         if(requestCode==DragonSigning.CREATE_P12 || requestCode==DragonSigning.CREATE_JKS){
             if(resultCode==RESULT_OK && data!=null)DragonSigning.create(this,data.getData(),requestCode==DragonSigning.CREATE_JKS);
             return;
@@ -806,13 +795,12 @@ public class MainActivity extends Activity
             showError("Ошибка проекта", error);
             return;
         }
-        final ProgressDialog progress = new ProgressDialog(this);
+        final DragonProgress progress = new DragonProgress(this);
         progress.setTitle("Импорт ZIP");
         progress.setMessage(createBackup
                 ? "Создание и проверка резервной ZIP-копии проекта…"
                 : overwrite ? "Импорт с заменой совпадающих файлов…"
                             : "Добавление новых файлов без перезаписи…");
-        progress.setIndeterminate(true);
         progress.setCancelable(false);
         progress.show();
         final Context appContext = getApplicationContext();
@@ -1057,10 +1045,9 @@ public class MainActivity extends Activity
     }
 
     private void installAndroidJar(final Uri uri) {
-        final ProgressDialog progress = new ProgressDialog(this);
+        final DragonProgress progress = new DragonProgress(this);
         progress.setTitle("Установка android.jar");
         progress.setMessage("Копирование и проверка файла…");
-        progress.setIndeterminate(true);
         progress.setCancelable(false);
         progress.show();
         new Thread(new Runnable() {
@@ -1096,10 +1083,9 @@ public class MainActivity extends Activity
     }
 
     private void installToolchainZip(final Uri uri) {
-        final ProgressDialog progress = new ProgressDialog(this);
+        final DragonProgress progress = new DragonProgress(this);
         progress.setTitle("Установка инструментов");
         progress.setMessage("Проверка ZIP и копирование JAR-файлов…");
-        progress.setIndeterminate(true);
         progress.setCancelable(false);
         progress.show();
 
@@ -1169,7 +1155,6 @@ public class MainActivity extends Activity
         settingsScreen = null;
         File safe = manager.findProject(project.getName());
         ProjectExplorerScreen next = new ProjectExplorerScreen(this, safe, this);
-        next.setProjectActionsListener(this);
         explorerScreen = next;
         libraryScreen = null;
         showingLibrary = false;
@@ -1177,8 +1162,6 @@ public class MainActivity extends Activity
         showingBuildTools = false;
         explorerProjectName = safe.getName();
         showingProjects = true;
-        homeScreen = null;
-        projectsScreen = null;
         setContentView(next.getView());
     }
 
@@ -1236,8 +1219,6 @@ public class MainActivity extends Activity
         buildToolsScreen = null;
         settingsScreen = null;
         libraryScreen = null;
-        projectsScreen = null;
-        homeScreen = null;
         setContentView(studio.editor(safeProject,next));
     }
 
@@ -1362,8 +1343,6 @@ public class MainActivity extends Activity
         explorerProjectName = safe.getName();
         showingProjects = true;
         explorerScreen = null;
-        homeScreen = null;
-        projectsScreen = null;
         setContentView(next.getView());
     }
 

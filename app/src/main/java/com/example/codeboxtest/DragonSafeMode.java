@@ -103,6 +103,7 @@ public final class DragonSafeMode {
     }
 
     private static final class InvalidStateException extends IOException {
+        private static final long serialVersionUID=1L;
         InvalidStateException() { super("Recovery: invalid startup state"); }
     }
 

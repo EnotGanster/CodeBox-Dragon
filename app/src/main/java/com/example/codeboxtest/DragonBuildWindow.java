@@ -139,12 +139,27 @@ final class DragonBuildWindow {
             }catch(IOException ignored){}
         },"ReadBuildReport").start();
     }
-    private void persist(String text){persist(project,text);}
+    private static int signatureFlags(){
+        return android.os.Build.VERSION.SDK_INT>=28?PackageManager.GET_SIGNING_CERTIFICATES:PackageManager.GET_SIGNATURES;
+    }
+    private static android.content.pm.Signature[] signers(PackageInfo info){
+        if(android.os.Build.VERSION.SDK_INT<28)return info.signatures;
+        return info.signingInfo==null?null:info.signingInfo.getApkContentsSigners();
+    }
+    private static boolean sameSigner(PackageInfo left,PackageInfo right){
+        android.content.pm.Signature[] a=signers(left), b=signers(right);
+        return a!=null && b!=null && a.length>0 && a.length==b.length &&
+            new java.util.HashSet<>(java.util.Arrays.asList(a)).equals(new java.util.HashSet<>(java.util.Arrays.asList(b)));
+    }
     private void persist(File folder,String text){
         android.util.AtomicFile file=new android.util.AtomicFile(new File(a.getFilesDir(),"last-build-"+folder.getName()+".txt"));
         FileOutputStream out=null;
         try{
-            out=file.startWrite();out.write(text.getBytes("UTF-8"));file.finishWrite(out);
+            out=file.startWrite();
+            Writer writer=new BufferedWriter(new OutputStreamWriter(out,"UTF-8"));
+            writer.write(text);
+            writer.flush();
+            file.finishWrite(out);
         }catch(IOException ex){if(out!=null)file.failWrite(out);}
     }
     private final Runnable timer=this::tick;
@@ -276,15 +291,14 @@ final class DragonBuildWindow {
             try{
                 if(!apk.isFile()||java.nio.file.Files.isSymbolicLink(apk.toPath()))throw new IOException("Сначала соберите APK");
                 DragonApkV2Signer.verifySigned(apk);
-                PackageInfo info=a.getPackageManager().getPackageArchiveInfo(apk.getPath(),PackageManager.GET_SIGNATURES);
+                PackageInfo info=a.getPackageManager().getPackageArchiveInfo(apk.getPath(),signatureFlags());
                 if(info==null)throw new IOException("Не удалось прочитать манифест APK");
                 b.append(apk.getName()).append(" • ").append(apk.length()).append(" байт\n")
                  .append(info.packageName).append(" • ").append(info.versionName)
                  .append("\nПодпись APK v2 и целостность файла проверены.\n");
                 try {
-                    PackageInfo installed=a.getPackageManager().getPackageInfo(info.packageName,PackageManager.GET_SIGNATURES);
-                    if(info.signatures==null || installed.signatures==null ||
-                       !java.util.Arrays.equals(info.signatures,installed.signatures))
+                    PackageInfo installed=a.getPackageManager().getPackageInfo(info.packageName,signatureFlags());
+                    if(!sameSigner(info,installed))
                         b.append("Внимание: подписи установленного приложения и APK различаются. Проверьте ключ обновления.\n");
                     else b.append("Подпись установленного приложения совпадает.\n");
                     long current=android.os.Build.VERSION.SDK_INT>=28?installed.getLongVersionCode():installed.versionCode;
@@ -406,11 +420,10 @@ final class DragonBuildWindow {
         status.setTextColor(-1);
         log=new DragonLog("Проект: "+project.getName()+"\n"+phase+"\n",false);update(3);tick();
         dialog.setOnKeyListener((v,key,event)->{
-            DragonCompilerService.Job job=compiler;
             if(key!=KeyEvent.KEYCODE_BACK || !busy) return false;
             if(event.getAction()==KeyEvent.ACTION_UP)
                 new AlertDialog.Builder(a).setMessage("Остановить очередь? Начатая подпись будет завершена.")
-                    .setPositiveButton("Остановить",(x,y)->{stopQueue=true;if(compiler!=null)compiler.cancel();})
+                    .setPositiveButton("Остановить",(x,y)->{stopQueue=true;DragonCompilerService.Job current=compiler;if(current!=null)current.cancel();})
                     .setNegativeButton("Продолжить",null).show();
             return true;
         });
@@ -446,10 +459,11 @@ final class DragonBuildWindow {
                     DragonCompilerService.Job job=new DragonCompilerService.Job(this::stage);
                     compiler=job;
                     try {
+                        if(stopQueue)throw new IOException("Очередь остановлена");
                         compiled=job.compile(a,project,bundle,attempt>0,version.code,report);
                         break;
                     } catch(IOException ex) {
-                        if(stopQueue || attempt>0 || !(ex.toString()+report).contains("OutOfMemoryError")) throw ex;
+                        if(stopQueue || attempt>0 || (!ex.toString().contains("OutOfMemoryError") && report.indexOf("OutOfMemoryError")<0)) throw ex;
                         report.append("\nПовтор с одним потоком DEX после нехватки памяти\n");
                         stage("Повтор с одним потоком…");
                     } finally {compiler=null;}

@@ -2,7 +2,6 @@ package com.example.codeboxtest;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.app.ProgressDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -212,8 +211,8 @@ public final class DragonRecoveryCenter {
     private void run(final int op,final String path,final String id,final File archive) {
         if(!alive()) return;
         if(!BUSY.compareAndSet(false,true)) { info("Dragon Recovery","Другая операция ещё выполняется"); return; }
-        final ProgressDialog progress;
-        try { progress=new ProgressDialog(activity); progress.setMessage("Dragon Recovery: операция выполняется…"); progress.setCancelable(false); progress.show(); }
+        final DragonProgress progress;
+        try { progress=new DragonProgress(activity); progress.setMessage("Dragon Recovery: операция выполняется…"); progress.setCancelable(false); progress.show(); }
         catch(RuntimeException e) { BUSY.set(false); info("Ошибка Recovery",message(e)); return; }
         try {
             new Thread(new Runnable(){ @Override public void run(){
