@@ -32,7 +32,17 @@ if [[ -n "${CARD_AAR:-}" ]]; then cp "$CARD_AAR" card.aar; else curl -fsSL https
 echo "1193c04c22a3d6b5946dae9f4e8c59d6adde6a71b6bd5d87fb99d82dda1afec7  card.aar" | sha256sum -c -
 if [[ -n "${STARTUP_AAR:-}" ]]; then cp "$STARTUP_AAR" startup.aar; else curl -fsSL https://dl.google.com/dl/android/maven2/androidx/startup/startup-runtime/1.1.1/startup-runtime-1.1.1.aar -o startup.aar; fi
 echo "e0a6329a371262fe4c450372b70fdaf33b769ef6917094723787cfce896b1dd3  startup.aar" | sha256sum -c -
-for test in EngineTest RecoveryTest GitHubTest DependencyTest AarTest PackageTest; do
+if [[ -n "${FIXTURES:-}" ]]; then cp "$FIXTURES/startup.pom" .; else curl -fsSL https://dl.google.com/dl/android/maven2/androidx/startup/startup-runtime/1.1.1/startup-runtime-1.1.1.pom -o startup.pom; fi
+echo "f4114b5c6859bb1bc3caf281cb6d6f25998fa7f7292c64ceaea74a93210e746b  startup.pom" | sha256sum -c -
+if [[ -n "${FIXTURES:-}" ]]; then cp "$FIXTURES/annotation-1.1.0.pom" .; else curl -fsSL https://dl.google.com/dl/android/maven2/androidx/annotation/annotation/1.1.0/annotation-1.1.0.pom -o annotation-1.1.0.pom; fi
+echo "2e9372ba7780ef44952adbf86b66e1f08682c1e5277c926185f6564a13799efe  annotation-1.1.0.pom" | sha256sum -c -
+if [[ -n "${FIXTURES:-}" ]]; then cp "$FIXTURES/annotation-1.1.0.jar" .; else curl -fsSL https://dl.google.com/dl/android/maven2/androidx/annotation/annotation/1.1.0/annotation-1.1.0.jar -o annotation-1.1.0.jar; fi
+echo "d38d63edb30f1467818d50aaf05f8a692dea8b31392a049bfa991b159ad5b692  annotation-1.1.0.jar" | sha256sum -c -
+if [[ -n "${FIXTURES:-}" ]]; then cp "$FIXTURES/tracing-1.0.0.pom" .; else curl -fsSL https://dl.google.com/dl/android/maven2/androidx/tracing/tracing/1.0.0/tracing-1.0.0.pom -o tracing-1.0.0.pom; fi
+echo "cd0299a90d4720d78f1cfb5ff7505f4dbc1a70d05fe23fd9f4d4b77ea59ca05e  tracing-1.0.0.pom" | sha256sum -c -
+if [[ -n "${FIXTURES:-}" ]]; then cp "$FIXTURES/tracing-1.0.0.aar" .; else curl -fsSL https://dl.google.com/dl/android/maven2/androidx/tracing/tracing/1.0.0/tracing-1.0.0.aar -o tracing-1.0.0.aar; fi
+echo "07b8b6139665b884a162eccf97891ca50f7f56831233bf25168ae04f7b568612  tracing-1.0.0.aar" | sha256sum -c -
+for test in EngineTest RecoveryTest GitHubTest DependencyTest MavenTest AarTest PackageTest; do
     java -ea -cp "classes:$ANDROID_JAR:apksig.jar:d8.jar" "com.example.codeboxtest.$test" "$ANDROID_JAR" "$(command -v aapt2)"
 done
 apksigner verify --min-sdk-version 21 --verbose test.apk

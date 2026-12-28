@@ -304,9 +304,8 @@ final class DragonBuildWindow {
             }});
         }},"DragonApkAudit").start();
     }
-    private void dependencies() throws Exception {
-        DragonDependencies deps=new DragonDependencies(project,a.getFilesDir());
-        java.util.List<String> missing=deps.missing();
+    private void approveLibraries(java.util.List<String> missing) throws Exception {
+
         if(missing.isEmpty()) return;
         stage("Зависимости проекта…");
         java.util.concurrent.CountDownLatch latch=new java.util.concurrent.CountDownLatch(1);
@@ -320,10 +319,26 @@ final class DragonBuildWindow {
         });
         if(!latch.await(5,java.util.concurrent.TimeUnit.MINUTES) || !ok.get())
             throw new IOException("Загрузка зависимостей отменена");
-        deps.download(url->{
+    }
+
+    private void dependencies() throws Exception {
+        DragonMaven maven=new DragonMaven(project,a.getFilesDir());
+        DragonDependencies.Source source=url->{
             stage("Загрузка "+url.getPath().substring(url.getPath().lastIndexOf('/')+1));
             return DragonDependencies.connect(url);
-        },missing);
+        };
+        if(maven.pending()) {
+            java.util.List<String> modules=new java.util.ArrayList<>(maven.roots);
+            modules.add("Включая связанные библиотеки из Google Maven и Maven Central");
+            approveLibraries(modules);
+            maven.resolve(source);
+        }
+        DragonDependencies deps=new DragonDependencies(project,a.getFilesDir());
+        java.util.List<String> missing=deps.missing();
+        if(!missing.isEmpty()) {
+            approveLibraries(missing);
+            deps.download(source,missing);
+        }
     }
 
     private void start(final boolean bundle){

@@ -23,7 +23,12 @@ final class DragonDependencies {
     private final List<Item> items=new ArrayList<>();
 
     DragonDependencies(File project,File files) throws IOException {
-        File lock=new File(project,LOCK);
+        File lock;
+        try {
+            DragonMaven maven=new DragonMaven(project,files);
+            if(maven.pending()) throw new IOException("Загрузите зависимости через панель сборки");
+            lock=maven.lock;
+        } catch(IOException e) {throw e;} catch(Exception e) {throw new IOException(e);}
         if(!lock.exists()) return;
         if(!lock.isFile() || Files.isSymbolicLink(lock.toPath()) || lock.length()>65536)
             throw new IOException("Недопустимый "+LOCK);
