@@ -5,6 +5,8 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
+if [[ -n "${APKSIG_JAR:-}" ]]; then cp "$APKSIG_JAR" apksig.jar; else curl -fsSL https://dl.google.com/dl/android/maven2/com/android/tools/build/apksig/8.7.3/apksig-8.7.3.jar -o apksig.jar; fi
+echo "c070ed1394629d74641aa0906f60b2ffa1ee77e6366a1f93437f59717b1aeb89  apksig.jar" | sha256sum -c -
 mkdir -p classes app/src/main/jniLibs/arm64-v8a app/libs dex one two assets Sample
 cp "$root/app/src/main/jniLibs/arm64-v8a/libaapt2.so" app/src/main/jniLibs/arm64-v8a/libprobe.so
 echo test >assets/probe.txt
@@ -24,11 +26,11 @@ d8 --min-api 26 --output two app/libs/test.jar
 cp one/classes.dex dex/classes.dex
 cp two/classes.dex dex/classes2.dex
 keytool -genkeypair -alias test -storetype PKCS12 -keyalg RSA -keystore test.p12 -storepass android -dname CN=Test -validity 10
-javac --release 8 -encoding UTF-8 -cp "$ANDROID_JAR" -d classes $(find "$root/app/src/main/java" "$root/tests" -name '*.java')
+javac --release 8 -encoding UTF-8 -cp "$ANDROID_JAR:apksig.jar" -d classes $(find "$root/app/src/main/java" "$root/tests" -name '*.java')
 cat "$root"/app/src/main/res/raw/dragon_tool_d8*.bin > d8.jar
 for test in EngineTest RecoveryTest PackageTest; do
-    java -ea -cp "classes:$ANDROID_JAR:d8.jar" "com.example.codeboxtest.$test" "$ANDROID_JAR"
+    java -ea -cp "classes:$ANDROID_JAR:apksig.jar:d8.jar" "com.example.codeboxtest.$test" "$ANDROID_JAR"
 done
-apksigner verify --verbose test.apk
+apksigner verify --min-sdk-version 21 --verbose test.apk
 zipalign -c -P 16 4 test.apk
 jarsigner -verify test.aab

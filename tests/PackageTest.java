@@ -40,7 +40,7 @@ public final class PackageTest {
         catch(IOException expected) { System.out.println("PASS PKCS12"); }
         PrivateKey key=(PrivateKey)store.getKey("test","android".toCharArray());
         X509Certificate cert=(X509Certificate)store.getCertificate("test");
-        DragonApkV2Signer.signWithKey(apk,signed,key,cert,DragonApkV2Signer.locateZip(apk));
+        DragonApkV2Signer.signWithKey(apk,signed,key,cert);
         DragonApkV2Signer.verifySigned(signed);
         entries(signed,"","");
         File module=DragonAabModuleBuilder.pack(f("proto.apk"),f("dex"),f("Sample"),inputs.libs);
