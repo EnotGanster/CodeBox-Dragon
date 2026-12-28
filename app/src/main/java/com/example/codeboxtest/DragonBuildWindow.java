@@ -272,11 +272,23 @@ final class DragonBuildWindow {
             try{
                 if(!apk.isFile()||java.nio.file.Files.isSymbolicLink(apk.toPath()))throw new IOException("Сначала соберите APK");
                 DragonApkV2Signer.verifySigned(apk);
-                PackageInfo info=a.getPackageManager().getPackageArchiveInfo(apk.getPath(),0);
+                PackageInfo info=a.getPackageManager().getPackageArchiveInfo(apk.getPath(),PackageManager.GET_SIGNATURES);
                 if(info==null)throw new IOException("Не удалось прочитать манифест APK");
                 b.append(apk.getName()).append(" • ").append(apk.length()).append(" байт\n")
                  .append(info.packageName).append(" • ").append(info.versionName)
                  .append("\nПодпись APK v2 и целостность файла проверены.\n");
+                try {
+                    PackageInfo installed=a.getPackageManager().getPackageInfo(info.packageName,PackageManager.GET_SIGNATURES);
+                    if(info.signatures==null || installed.signatures==null ||
+                       !java.util.Arrays.equals(info.signatures,installed.signatures))
+                        b.append("Внимание: подписи установленного приложения и APK различаются. Проверьте ключ обновления.\n");
+                    else b.append("Подпись установленного приложения совпадает.\n");
+                    long current=android.os.Build.VERSION.SDK_INT>=28?installed.getLongVersionCode():installed.versionCode;
+                    long next=android.os.Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;
+                    if(next<current) b.append("Версия APK ниже установленной.\n");
+                } catch(PackageManager.NameNotFoundException ignored) {
+                    b.append("Установленный пакет не найден или недоступен.\n");
+                }
                 success=true;
             }catch(Exception|LinkageError ex){b.append("Ошибка: ").append(ex.getMessage()).append("\n");}
             finally{DragonStudio.running.set(false);}
@@ -343,6 +355,12 @@ final class DragonBuildWindow {
             }catch(Exception|LinkageError e){report.append("\nОШИБКА: ").append(e);}
             finally{compiler=null;}
             final boolean ok=result!=null&&result.isFile()&&result.length()>0;
+            if(ok) {
+                try {
+                    File checkpoint=DragonCheckpoint.create(a.getFilesDir(),project);
+                    report.append("\nКонтрольная точка: ").append(checkpoint.getName());
+                } catch(Exception e) { report.append("\nКопия не создана: ").append(e); }
+            }
             if(!ok)report.append("\nСтатус: FAILED");
             final String stats=String.format(Locale.US,"\n%.1f с",(android.os.SystemClock.elapsedRealtime()-startedAt)/1000.0)
                     +(ok?String.format(Locale.US,"   ·   %.2f МиБ",result.length()/1048576d):"");

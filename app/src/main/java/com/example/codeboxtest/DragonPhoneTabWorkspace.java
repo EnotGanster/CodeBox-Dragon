@@ -291,8 +291,15 @@ public final class DragonPhoneTabWorkspace {
     void more(View anchor){ if(activeEditor!=null)activeEditor.showActions(anchor); }
     boolean ready(){
         try {
-            for(Tab tab:tabs)if(tab!=activeTab&&tab.dirty)
-                throw new IOException("Сначала сохраните вкладку "+tab.file.getName());
+            for(Tab tab:tabs) if(tab!=activeTab && tab.dirty) {
+                if(tab.draft==null || !fingerprint(requireSafeTextFile(tab.file)).equals(tab.diskFingerprint))
+                    throw new IOException("Конфликт сохранения: "+tab.file.getName());
+            }
+            for(Tab tab:tabs) if(tab!=activeTab && tab.dirty) {
+                tab.diskFingerprint=DragonMobileCodeEditor.commitDraft(project,tab.file,tab.draft,tab.diskFingerprint,false);
+                tab.dirty=false;
+                tab.draft=null;
+            }
             if(activeEditor==null)return false;
             if(activeEditor.hasUnsavedChanges())activeEditor.persistFile(false);
             snapshotActive();

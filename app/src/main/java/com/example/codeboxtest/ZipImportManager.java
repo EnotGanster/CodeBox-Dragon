@@ -104,6 +104,16 @@ public final class ZipImportManager {
             File content = projectRoot(staged, archive);
             // No project files have been changed at this point.
             preflight(root, archive);
+            File index=new File(content,DragonPatch.INDEX);
+            if(index.isFile()) {
+                if(!overwrite) throw new IOException("Для обновления ZIP выберите замену файлов с резервной копией");
+                archive.files.removeIf(entry->entry.name.equals(DragonPatch.INDEX));
+                Set<String> paths=new HashSet<>();
+                for(EntryFile e:archive.files) paths.add(e.name);
+                DragonPatch.validate(root,content,paths);
+                DragonCheckpoint.create(context.getFilesDir(),root);
+                DragonPatch.validate(root,content,paths);
+            }
             return apply(root, content, backups, archive, overwrite);
         } catch (RollbackFailedException failure) {
             keepBackups = true;

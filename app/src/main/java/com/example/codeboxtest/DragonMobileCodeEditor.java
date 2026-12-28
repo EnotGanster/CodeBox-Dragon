@@ -660,13 +660,23 @@ public final class DragonMobileCodeEditor {
 
     /** Atomic commit with a SHA-256 conflict check; no confirmation for TXT replacement. */
     void persistFile(boolean allowExternalOverwrite) throws IOException {
+        String value=editor.getText().toString();
+        savedFingerprint=commitDraft(project,file,value,savedFingerprint,allowExternalOverwrite);
+        savedText=value;
+        dirty=false;
+        savedAt=currentTime();
+        saveFailure=null;
+        updateStatus();
+    }
+
+    static String commitDraft(File project,File file,String value,String savedFingerprint,
+                              boolean allowExternalOverwrite) throws IOException {
         File valid = validateFile(project, file);
         byte[] original = readSafe(valid);
         if (!allowExternalOverwrite && !hash(original).equals(savedFingerprint)) {
             throw new ExternalChangeException("Файл на диске был изменён другой операцией. Автосохранение остановлено.");
         }
-        String value = editor.getText().toString();
-        byte[] encoded = encodeUtf8(value, utf8Bom);
+        byte[] encoded = encodeUtf8(value, startsWithBom(original));
         if (encoded.length > MAX_BYTES) throw new IOException("Файл больше 1 МБ — сохранение отменено.");
         Path temp = Files.createTempFile(file.getParentFile().toPath(), ".dragon-editor-", ".tmp");
         try {
@@ -686,12 +696,7 @@ public final class DragonMobileCodeEditor {
             } catch (AtomicMoveNotSupportedException ignored) {
                 Files.move(temp, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
-            savedText = value;
-            savedFingerprint = hash(encoded);
-            dirty = false;
-            savedAt = currentTime();
-            saveFailure = null;
-            updateStatus();
+            return hash(encoded);
         } finally {
             Files.deleteIfExists(temp);
         }
