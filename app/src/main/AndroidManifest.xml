@@ -2,7 +2,10 @@
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="28"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application android:extractNativeLibs="true" android:name="com.example.codeboxtest.DragonApplication" android:theme="@style/DragonTheme" android:label="CodeBox Dragon Beta" android:allowBackup="false" android:icon="@mipmap/ic_codebox_dragon" android:roundIcon="@mipmap/ic_codebox_dragon">
+        <service android:name="com.example.codeboxtest.DragonQueueService" android:exported="false"/>
         <service android:name="com.example.codeboxtest.DragonCompilerService" android:exported="false" android:process=":compiler"/>
         <activity android:name="com.example.codeboxtest.DragonApkExportActivity" android:exported="false"/>
         <activity android:name="com.example.codeboxtest.DragonAabExportActivity" android:exported="false"/>

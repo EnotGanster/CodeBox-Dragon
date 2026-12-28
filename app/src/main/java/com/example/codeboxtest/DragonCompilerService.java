@@ -33,14 +33,17 @@ public final class DragonCompilerService extends Service {
             String value="Ошибка компилятора";
             try {
                 File project=new File(getFilesDir(),"projects/"+request.getString("name"));
+                DragonMonitor.retry.set(request.getBoolean("retry"));
                 DragonApkBuilder.Result r=DragonApkBuilder.compileProject(this,project,request.getBoolean("bundle"));
                 Files.write(logFile(this,id).toPath(),r.details.getBytes("UTF-8"));
                 if(r.success) {
                     value=r.unsignedApk.getAbsolutePath();
                     code=DONE;
                 } else value=r.stage;
-            } catch(Exception | LinkageError e) { value=e.toString(); }
+            } catch(OutOfMemoryError oom) { value="OutOfMemoryError"; }
+            catch(Exception | LinkageError e) { value=e.toString(); }
             finally {
+                DragonMonitor.retry.remove();
                 DragonApkBuilder.observer.remove();
                 active=null;
                 busy.set(false);
@@ -113,11 +116,12 @@ public final class DragonCompilerService extends Service {
             finish(false,"Сборка отменена");
         }
 
-        File compile(Context context,File project,boolean bundle,StringBuilder report) throws Exception {
+        File compile(Context context,File project,boolean bundle,boolean retry,StringBuilder report) throws Exception {
             Context c=context.getApplicationContext();
             request.putString("id",id);
             request.putString("name",project.getName());
             request.putBoolean("bundle",bundle);
+            request.putBoolean("retry",retry);
             if(!c.bindService(new Intent(c,DragonCompilerService.class),this,Context.BIND_AUTO_CREATE))
                 throw new IOException("Служба компиляции недоступна");
             File log=logFile(c,id);

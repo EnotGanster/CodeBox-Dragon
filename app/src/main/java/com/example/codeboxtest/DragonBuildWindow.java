@@ -108,6 +108,7 @@ final class DragonBuildWindow {
         LinearLayout.LayoutParams lp=paired?new LinearLayout.LayoutParams(0,-1,1f):new LinearLayout.LayoutParams(line?-2:-1,-2);
         if(line&&parent.getChildCount()>0)lp.leftMargin=dp(8);
         lp.topMargin=line?0:dp(8);parent.addView(b,lp);
+        if(id==1 || id==2) b.setOnLongClickListener(v->{chooseQueue(id==2);return true;});
         b.setOnClickListener(new View.OnClickListener(){public void onClick(View v){
             try{click(id);}catch(Exception e){toast(e.toString());}
         }});
@@ -137,8 +138,9 @@ final class DragonBuildWindow {
             }catch(IOException ignored){}
         },"ReadBuildReport").start();
     }
-    private void persist(String text){
-        android.util.AtomicFile file=new android.util.AtomicFile(lastFile());
+    private void persist(String text){persist(project,text);}
+    private void persist(File folder,String text){
+        android.util.AtomicFile file=new android.util.AtomicFile(new File(a.getFilesDir(),"last-build-"+folder.getName()+".txt"));
         FileOutputStream out=null;
         try{
             out=file.startWrite();out.write(text.getBytes("UTF-8"));file.finishWrite(out);
@@ -253,6 +255,7 @@ final class DragonBuildWindow {
         return 8;
     }
     private void stage(final String s){
+        DragonQueueService.update(s);
         a.runOnUiThread(new Runnable(){public void run(){
             if(!dialog.isShowing()||!busy)return;
             phase=s;log=new DragonLog(log.text+s+"\n",false);
@@ -321,7 +324,7 @@ final class DragonBuildWindow {
             throw new IOException("Загрузка зависимостей отменена");
     }
 
-    private void dependencies() throws Exception {
+    private void dependencies(File project) throws Exception {
         DragonMaven maven=new DragonMaven(project,a.getFilesDir());
         DragonDependencies.Source source=url->{
             stage("Загрузка "+url.getPath().substring(url.getPath().lastIndexOf('/')+1));
@@ -341,9 +344,30 @@ final class DragonBuildWindow {
         }
     }
 
-    private void start(final boolean bundle){
+    private volatile boolean stopQueue;
+    private void chooseQueue(boolean bundle){
+        if(busy)return;
+        try {
+            java.util.List<String> others=new java.util.ArrayList<>();
+            for(File f:new ProjectManager(a).listProjects())
+                if(!f.getName().equals(project.getName())) others.add(f.getName());
+            java.util.Collections.sort(others);
+            if(others.isEmpty()){toast("Нет других проектов");return;}
+            java.util.List<String> selected=new java.util.ArrayList<>();
+            new AlertDialog.Builder(a).setTitle("После "+project.getName()+" собрать по порядку выбора")
+                .setMultiChoiceItems(others.toArray(new String[0]),null,(dlg,i,on)->{
+                    if(on)selected.add(others.get(i));else selected.remove(others.get(i));
+                }).setNegativeButton("Отмена",null)
+                .setPositiveButton("Собрать",(dlg,i)->{
+                    try {start(bundle,DragonWorkPolicy.plan(project.getName(),selected));}
+                    catch(IllegalArgumentException ex){toast(ex.getMessage());}
+                }).show();
+        } catch(Exception e){toast(e.toString());}
+    }
+    private void start(boolean bundle){start(bundle,java.util.Collections.singletonList(project.getName()));}
+    private void start(final boolean bundle,final java.util.List<String> plan){
         if(!DragonStudio.running.compareAndSet(false,true)){toast("Сборка уже выполняется");return;}
-        startedAt=android.os.SystemClock.elapsedRealtime();summary="";
+        stopQueue=false;startedAt=android.os.SystemClock.elapsedRealtime();summary="";
         busy=true;dialog.setCancelable(false);enable(actions,false);actions.setAlpha(.60f);
         priorOrientation=a.getRequestedOrientation();
         try{a.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LOCKED);}catch(RuntimeException ignored){}
@@ -352,14 +376,22 @@ final class DragonBuildWindow {
         log=new DragonLog("Проект: "+project.getName()+"\n"+phase+"\n",false);update(3);tick();
         dialog.setOnKeyListener((v,key,event)->{
             DragonCompilerService.Job job=compiler;
-            if(key!=KeyEvent.KEYCODE_BACK || job==null) return false;
+            if(key!=KeyEvent.KEYCODE_BACK || !busy) return false;
             if(event.getAction()==KeyEvent.ACTION_UP)
-                new AlertDialog.Builder(a).setMessage("Остановить компиляцию?")
-                    .setPositiveButton("Остановить",(x,y)->{if(compiler==job)job.cancel();})
+                new AlertDialog.Builder(a).setMessage("Остановить очередь? Начатая подпись будет завершена.")
+                    .setPositiveButton("Остановить",(x,y)->{stopQueue=true;if(compiler!=null)compiler.cancel();})
                     .setNegativeButton("Продолжить",null).show();
             return true;
         });
-        new Thread(new Runnable(){public void run(){
+        try { DragonQueueService.submit(a,()->runPlan(bundle,plan)); }
+        catch(RuntimeException launch){
+            toast("Фоновая служба недоступна. Оставьте приложение открытым.");
+            new Thread(()->runPlan(bundle,plan),"DragonLocal").start();
+        }
+    }
+
+    private File buildOne(File project,boolean bundle,StringBuilder combined,boolean single){
+        long began=android.os.SystemClock.elapsedRealtime();
             StringBuilder report=new StringBuilder();File result=null;
             try{
                 for(int i=0;i<300&&DragonApplication.STATUS_RUNNING.equals(DragonApplication.getToolchainStatus(a));i++){
@@ -368,11 +400,23 @@ final class DragonBuildWindow {
                 }
                 if(DragonApplication.STATUS_RUNNING.equals(DragonApplication.getToolchainStatus(a)))
                     throw new IOException("Инструменты ещё не готовы. Повторите сборку.");
-                dependencies();
-                DragonCompilerService.Job job=new DragonCompilerService.Job(DragonBuildWindow.this::stage);
-                compiler=job;
-                File compiled=job.compile(a,project,bundle,report);
-                compiler=null;
+                dependencies(project);
+                if(stopQueue)throw new IOException("Очередь остановлена");
+                File compiled=null;
+                for(int attempt=0;attempt<2;attempt++){
+                    if(stopQueue)throw new IOException("Очередь остановлена");
+                    DragonCompilerService.Job job=new DragonCompilerService.Job(this::stage);
+                    compiler=job;
+                    try {
+                        compiled=job.compile(a,project,bundle,attempt>0,report);
+                        break;
+                    } catch(IOException ex) {
+                        if(stopQueue || attempt>0 || !(ex.toString()+report).contains("OutOfMemoryError")) throw ex;
+                        report.append("\nПовтор с одним потоком DEX после нехватки памяти\n");
+                        stage("Повтор с одним потоком…");
+                    } finally {compiler=null;}
+                }
+                if(stopQueue)throw new IOException("Очередь остановлена");
                 long signStart=android.os.SystemClock.elapsedRealtime();
                 if(bundle){
                     stage("Архив AAB…");
@@ -400,12 +444,36 @@ final class DragonBuildWindow {
                 } catch(Exception e) { report.append("\nКопия не создана: ").append(e); }
             }
             if(!ok)report.append("\nСтатус: FAILED");
-            final String stats=String.format(Locale.US,"\n%.1f с",(android.os.SystemClock.elapsedRealtime()-startedAt)/1000.0)
-                    +(ok?String.format(Locale.US,"   ·   %.2f МиБ",result.length()/1048576d):"");
             report.insert(0,"Проект: "+project.getName()+" • "+new java.util.Date()+"\n");
-            report.append(stats).append("\n");
-            final DragonLog finished=new DragonLog(report.toString(),!ok);
-            try{persist(finished.text);}catch(RuntimeException ignored){}finally{DragonStudio.running.set(false);}
+            report.append("\nВремя, мс: ").append(android.os.SystemClock.elapsedRealtime()-began).append('\n');
+            if(ok)report.append("УСПЕХ: ").append(result.length()).append(" байт\n");
+            persist(project,report.toString());
+            if(single)combined.append(report);
+            else combined.append(project.getName()).append(ok?" — готово":" — ошибка, см. журнал проекта").append('\n');
+            return ok?result:null;
+    }
+
+    private void runPlan(boolean bundle,java.util.List<String> plan){
+        StringBuilder report=new StringBuilder();
+        File result=null;
+        int completed=0;
+        try {
+            int index=0;
+            for(String name:plan) {
+                if(stopQueue)break;
+                try {
+                    stage("Проект "+(++index)+"/"+plan.size()+" · "+name);
+                    File folder=new ProjectManager(a).findProject(name);
+                    File built=buildOne(folder,bundle,report,plan.size()==1);
+                    if(built!=null){completed++;result=built;}
+                } catch(Exception | LinkageError e) {report.append(name).append(" — ").append(e).append('\n');}
+            }
+        } finally { DragonStudio.running.set(false); }
+        final boolean ok=completed==plan.size();
+        if(stopQueue)report.append("Очередь остановлена\n");
+        final String stats=String.format(Locale.US,"\n%.1f с",(android.os.SystemClock.elapsedRealtime()-startedAt)/1000.0)
+                +(plan.size()>1?" · "+completed+"/"+plan.size():(result==null?"":String.format(Locale.US," · %.2f МиБ",result.length()/1048576d)));
+        final DragonLog finished=new DragonLog(report.append(stats).toString(),!ok);
             a.runOnUiThread(new Runnable(){public void run(){
                 if(a.isDestroyed()||a.isFinishing())return;
                 startedAt=0;summary=stats;busy=false;enable(actions,true);actions.setAlpha(1f);dialog.setCancelable(true);
@@ -414,6 +482,5 @@ final class DragonBuildWindow {
                 if(viewer!=null&&viewer.isShowing())render();
                 try{a.setRequestedOrientation(priorOrientation);}catch(RuntimeException ignored){}
             }});
-        }},"DragonBuild").start();
     }
 }

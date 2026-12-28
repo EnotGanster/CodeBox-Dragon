@@ -99,6 +99,7 @@ public final class DragonApkBuilder {
                 if (f.getName().matches("dragon-apk-[0-9]+|compile-[a-f0-9-]{36}[.]txt")
                         && System.currentTimeMillis()-f.lastModified()>86400000L) deleteWorkingTree(f,0);
             }
+            DragonMonitor.gate(app,log);
             DragonStage cache = new DragonStage(app.getCacheDir(), safeProject.getName(), log);
             File manifest = new File(safeProject, "app/src/main/AndroidManifest.xml");
             File src = new File(safeProject, "app/src/main/java");
@@ -232,6 +233,7 @@ public final class DragonApkBuilder {
             String dexKey=cache.key(javaKey+"-"+inputs.min+"-"+inputs.mode);
             cache.mark("Проверка исходников и инструментов");
             if (!cache.restore(".dex",dexKey,dexDir)) {
+                DragonMonitor.gate(app,log);
                 final Context ctx=app;
                 new DragonIncremental(cache,javaKey,src,sources,classesDir,log,(batch,out,report)->
                     compileJava(ctx,ecjDex,androidJar,out,batch,inputs,report,toolKey)).compile();
@@ -244,6 +246,7 @@ public final class DragonApkBuilder {
                 cache.mark("ECJ");
                 stage = "Компиляция DEX ("+inputs.compiler()+")"; progress("Создание DEX…");
                 log.append("=== 4. D8: CLASS -> DEX ===\n");
+                DragonMonitor.gate(app,log);
                 compileDex(app, tools, androidJar, dexDir, classes, inputs, log,toolKey);
                 cache.mark(inputs.compiler());
                 requireDexFile(new File(dexDir,"classes.dex"));
@@ -319,6 +322,7 @@ public final class DragonApkBuilder {
             return new Result(false, stage, log.toString(), null);
         } finally {
             if (work != null) deleteWorkingTree(work, 0);
+            DragonMonitor.limit.remove();
             BUSY.set(false);
         }
     }
@@ -539,6 +543,8 @@ public final class DragonApkBuilder {
                 "--output", outputDir.getAbsolutePath());
         Runtime vm=Runtime.getRuntime();
         int workers=Math.max(1,Math.min(vm.availableProcessors(),vm.maxMemory()<384L*1024*1024?1:vm.maxMemory()<768L*1024*1024?2:4));
+        Integer cap=DragonMonitor.limit.get();
+        if(cap!=null) workers=Math.min(cap,workers);
         log.append("Потоков DEX: ").append(workers).append('\n');
         Collections.addAll(args,"--thread-count",Integer.toString(workers),
                            inputs.mode.equals("debug")?"--debug":"--release");
