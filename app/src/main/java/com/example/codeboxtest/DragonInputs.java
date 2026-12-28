@@ -13,6 +13,8 @@ final class DragonInputs {
     int min, target, compile;
     String mode="debug";
     String compiler() { return mode.equals("r8")?"R8":"D8"; }
+    final List<File> aars=new ArrayList<>();
+    private long total;
     final List<File> jars=new ArrayList<>();
     final Map<String,File> libs=new TreeMap<>();
 
@@ -87,13 +89,13 @@ final class DragonInputs {
         log.append("JAR: ").append(jars.size()).append(", SO: ").append(libs.size()).append('\n');
     }
 
-    private void inspect(File folder,boolean nativeDir) throws IOException {
+    void inspect(File folder,boolean nativeDir) throws IOException {
         if(Files.isSymbolicLink(folder.toPath())) throw new IOException("Ссылка: "+folder);
         if(!folder.exists()) return;
         File[] files=folder.listFiles();
         if(files==null || files.length>256) throw new IOException("Проверьте "+folder);
         Arrays.sort(files);
-        long total=0;
+
         for(File f:files) {
             if(Files.isSymbolicLink(f.toPath())) throw new IOException("Ссылка: "+f);
             if(f.getName().startsWith(".")) continue;
@@ -114,7 +116,7 @@ final class DragonInputs {
                             throw new IOException("ELF не соответствует ABI: "+so);
                     }
                     total+=so.length();
-                    libs.put("lib/"+abi+"/"+so.getName(),so);
+                    if(libs.put("lib/"+abi+"/"+so.getName(),so)!=null) throw new IOException("Повтор SO: "+so.getName());
                 }
             } else if(f.getName().endsWith(".jar")) {
                 if(!f.isFile() || !f.getName().matches("[A-Za-z0-9_.+ -]+")) throw new IOException("Имя JAR: "+f);
@@ -128,7 +130,10 @@ final class DragonInputs {
                     }
                 }
                 jars.add(f);
-            } else if(f.getName().endsWith(".aar")) throw new IOException("Для AAR требуется слияние ресурсов и манифестов: "+f);
+            } else if(f.getName().endsWith(".aar")) {
+                if(!f.isFile() || aars.size()>=64) throw new IOException("Проверьте AAR: "+f);
+                aars.add(f);
+            }
             if(total>250L*1024*1024) throw new IOException("Превышен лимит библиотек");
         }
     }

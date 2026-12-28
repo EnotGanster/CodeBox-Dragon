@@ -143,6 +143,9 @@ public final class DragonApkBuilder {
             log.append("minSdk для D8: ").append(inputs.min).append("\n\n");
 
             work = Files.createTempDirectory(app.getCacheDir().toPath(), "dragon-apk-").toFile();
+            stage="Библиотеки AAR";
+            List<File> localJars=new ArrayList<>(inputs.jars);
+            DragonAar aar=new DragonAar(inputs,work,log);
             File flatsDir = directory(work, "flats");
             File generatedJavaDir = directory(work, "generated-java");
             File classesDir = directory(work, "classes");
@@ -191,6 +194,7 @@ public final class DragonApkBuilder {
             Collections.addAll(link,"--min-sdk-version",Integer.toString(inputs.min));
             if(inputs.target>0) Collections.addAll(link,"--target-sdk-version",Integer.toString(inputs.target));
             if (module) link.add("--proto-format");
+            aar.link(link,aapt2,work,flats,log);
             {
                 File assets = new File(safeProject, "app/src/main/assets");
                 if (assets.exists()) {
@@ -205,7 +209,6 @@ public final class DragonApkBuilder {
                     Collections.addAll(link, "-A", assets.getAbsolutePath());
                 }
             }
-            for (File flat : flats) link.add(flat.getAbsolutePath());
             execAapt(link, work, new File(work, "aapt-link.log"), log);
             if (!module) checkResourceApk(resourceApk);
             log.append("resources.apk: ").append(resourceApk.length()).append(" байт\n\n");
@@ -221,7 +224,8 @@ public final class DragonApkBuilder {
             log.append("Исходников Java (включая R.java): ").append(sources.size()).append('\n');
             cache.inputs("java",src,sourcesUnder(src,sources));
             cache.inputs("generated",generatedJavaDir,sourcesUnder(generatedJavaDir,sources));
-            cache.inputs("jars",safeProject,inputs.jars);
+            cache.inputs("jars",safeProject,localJars);
+            cache.inputs("aars",safeProject,inputs.aars);
             String dexKey = cache.key("java8-api-"+inputs.min+"-"+inputs.mode, androidJar, ecjDex, d8Jar);
             cache.mark("Проверка исходников и инструментов");
             if (!cache.restore(".dex",dexKey,dexDir)) {
@@ -394,7 +398,7 @@ public final class DragonApkBuilder {
         });
     }
 
-    private static void execAapt(List<String> args, File directory, File transcript,
+    static void execAapt(List<String> args, File directory, File transcript,
                                  StringBuilder log) throws IOException, InterruptedException {
         ProcessBuilder builder = new ProcessBuilder(args);
         builder.directory(directory);
