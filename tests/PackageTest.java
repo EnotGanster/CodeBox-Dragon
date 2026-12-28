@@ -33,6 +33,11 @@ public final class PackageTest {
         DragonApkBuilder.packageUnsigned(f("res.apk"),dex,inputs.libs,apk);
         KeyStore store=KeyStore.getInstance("PKCS12");
         try(InputStream in=new FileInputStream("test.p12")) {store.load(in,"android".toCharArray());}
+        byte[] container=Files.readAllBytes(f("test.p12").toPath());
+        DragonSigning signing=DragonSigning.open(container,"android".toCharArray());
+        assert signing.cert.equals(store.getCertificate("test"));
+        try { DragonSigning.open(container,"wrong".toCharArray());throw new AssertionError("Wrong password"); }
+        catch(IOException expected) { System.out.println("PASS PKCS12"); }
         PrivateKey key=(PrivateKey)store.getKey("test","android".toCharArray());
         X509Certificate cert=(X509Certificate)store.getCertificate("test");
         DragonApkV2Signer.signWithKey(apk,signed,key,cert,DragonApkV2Signer.locateZip(apk));

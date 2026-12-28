@@ -99,19 +99,9 @@ public final class DragonApkV2Signer {
             log.append("Размер: ").append(unsignedApk.length()).append(" байт\n");
             log.append("Схема: APK Signature Scheme v2\n");
             log.append("Алгоритм: RSA PKCS#1 v1.5 / SHA-256\n");
-            log.append("Хранилище ключа: AndroidKeyStore\n");
-            log.append("Псевдоним: ").append(KEY_ALIAS).append("\n\n");
-
-            KeyStore store = DragonKeys.ensure(KEY_ALIAS);
-            PrivateKey privateKey = (PrivateKey) store.getKey(KEY_ALIAS, null);
-            java.security.cert.Certificate certificate = store.getCertificate(KEY_ALIAS);
-            if (privateKey == null || !(certificate instanceof X509Certificate)) {
-                throw new IOException("Ключ или X.509 сертификат не найден в AndroidKeyStore");
-            }
-            X509Certificate cert = (X509Certificate) certificate;
-            if (!"RSA".equalsIgnoreCase(cert.getPublicKey().getAlgorithm())) {
-                throw new IOException("Неожиданный тип ключа AndroidKeyStore");
-            }
+            DragonSigning selected=DragonSigning.select(app,directory.getName(),KEY_ALIAS,log);
+            PrivateKey privateKey=selected.key;
+            X509Certificate cert=selected.cert;
             temp = File.createTempFile(".dragon-v2-", ".apk", directory);
             signWithKey(unsignedApk, temp, privateKey, cert, parts);
             verifySigned(temp);

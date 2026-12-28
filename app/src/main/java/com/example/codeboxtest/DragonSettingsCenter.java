@@ -165,6 +165,7 @@ public final class DragonSettingsCenter {
         if(section==DragonSettingsDiagnostics.SIGNING){
             TextView keys=action("Подготовить и проверить ключи");
             add(detailActions,keys,8);
+            keys.setOnLongClickListener(v->{DragonSigning.choose(activity);return true;});
             keys.setOnClickListener(v->{
                 keys.setEnabled(false);
                 keys.setText("Проверяем ключи…");

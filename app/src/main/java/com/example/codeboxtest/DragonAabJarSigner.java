@@ -91,15 +91,9 @@ public final class DragonAabJarSigner {
             log.append("Проект: ").append(folder.getName()).append('\n');
             log.append("Вход: ").append(absolute.length()).append(" байт\n");
             log.append("Подпись: JAR v1 / CMS SignedData, SHA256withRSA\n");
-            log.append("Ключ: AndroidKeyStore / ").append(KEY_ALIAS).append("\n\n");
-
-            KeyStore ks = DragonKeys.ensure(KEY_ALIAS);
-            PrivateKey key = (PrivateKey) ks.getKey(KEY_ALIAS, null);
-            Certificate stored = ks.getCertificate(KEY_ALIAS);
-            if (key == null || !(stored instanceof X509Certificate)) {
-                throw new IOException("Ключ или X.509 сертификат недоступен");
-            }
-            X509Certificate cert = (X509Certificate) stored;
+            DragonSigning selected=DragonSigning.select(app,folder.getName(),KEY_ALIAS,log);
+            PrivateKey key=selected.key;
+            X509Certificate cert=selected.cert;
             pending = File.createTempFile(".dragon-aab-sign-", ".tmp", folder);
             int signedEntries = signWithKey(absolute, pending, key, cert);
             verifySigned(pending, cert);
