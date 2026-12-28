@@ -95,6 +95,7 @@ public final class DragonApkBuilder {
             Context app = context.getApplicationContext();
             if (app == null) app = context;
             File safeProject = checkedProject(app, project);
+            DragonStage cache = new DragonStage(app.getCacheDir(), safeProject.getName(), log);
             File manifest = new File(safeProject, "app/src/main/AndroidManifest.xml");
             File src = new File(safeProject, "app/src/main/java");
             File res = new File(safeProject, "app/src/main/res");
@@ -152,12 +153,16 @@ public final class DragonApkBuilder {
                 }
             }
             log.append("Ресурсов: ").append(resourceFiles.size()).append('\n');
-            if (!resourceFiles.isEmpty()) {
+            cache.mark("Проверка");
+            cache.inputs("res", res, resourceFiles);
+            String flatKey = cache.key("aapt2-1", aapt2);
+            if (!resourceFiles.isEmpty() && !cache.restore(".flat", flatKey, flatsDir)) {
                 List<String> args = new ArrayList<String>();
                 Collections.addAll(args, aapt2.getAbsolutePath(), "compile", "--dir",
                         res.getAbsolutePath(), "-o", flatsDir.getAbsolutePath());
                 execAapt(args, work, new File(work, "aapt-compile.log"), log);
-            } else {
+                cache.save(".flat", flatKey, flatsDir);
+            } else if (resourceFiles.isEmpty()) {
                 log.append("Нет XML/других ресурсов: компиляция пропущена\n");
             }
             List<File> flats = new ArrayList<File>();
@@ -165,6 +170,7 @@ public final class DragonApkBuilder {
             sortFiles(flats);
             log.append("Создано .flat: ").append(flats.size()).append("\n\n");
 
+            cache.mark("AAPT2 compile");
             stage = "AAPT2 link"; progress("Связывание ресурсов…");
             log.append("=== 2. AAPT2 LINK ===\n");
             List<String> link = new ArrayList<String>();
@@ -172,8 +178,8 @@ public final class DragonApkBuilder {
                     resourceApk.getAbsolutePath(), "-I", androidJar.getAbsolutePath(),
                     "--manifest", manifest.getAbsolutePath(), "--java",
                     generatedJavaDir.getAbsolutePath());
-            if (module) {
-                link.add("--proto-format");
+            if (module) link.add("--proto-format");
+            {
                 File assets = new File(safeProject, "app/src/main/assets");
                 if (assets.exists()) {
                     requirePathInsideProject(safeProject, assets);
@@ -195,6 +201,7 @@ public final class DragonApkBuilder {
             if (!module) checkResourceApk(resourceApk);
             log.append("resources.apk: ").append(resourceApk.length()).append(" байт\n\n");
 
+            cache.mark("AAPT2 link");
             stage = "Компиляция Java (ECJ)"; progress("Компиляция Java…");
             log.append("=== 3. ECJ: JAVA -> CLASS ===\n");
             List<File> sources = new ArrayList<File>();
@@ -203,16 +210,26 @@ public final class DragonApkBuilder {
             if (sources.isEmpty()) throw new IOException("Не найдено ни одного Java-файла");
             sortFiles(sources);
             log.append("Исходников Java (включая R.java): ").append(sources.size()).append('\n');
-            compileJava(app, ecjDex, androidJar, classesDir, sources, log);
-            List<File> classes = new ArrayList<File>();
-            findFiles(classesDir, classes, ".class", 0, MAX_JAVA_SOURCES * 6);
-            if (classes.isEmpty()) throw new IOException("ECJ не создал CLASS-файлы");
-            sortFiles(classes);
-            log.append("Файлов .class: ").append(classes.size()).append("\n\n");
+            cache.inputs("java",src,sourcesUnder(src,sources));
+            cache.inputs("generated",generatedJavaDir,sourcesUnder(generatedJavaDir,sources));
+            String dexKey = cache.key("java8-api-"+MIN_API, androidJar, ecjDex, d8Jar);
+            cache.mark("Проверка исходников и инструментов");
+            if (!cache.restore(".dex",dexKey,dexDir)) {
+                compileJava(app, ecjDex, androidJar, classesDir, sources, log);
+                List<File> classes = new ArrayList<File>();
+                findFiles(classesDir, classes, ".class", 0, MAX_JAVA_SOURCES * 6);
+                if (classes.isEmpty()) throw new IOException("ECJ не создал CLASS-файлы");
+                sortFiles(classes);
+                log.append("Файлов .class: ").append(classes.size()).append("\n\n");
 
-            stage = "Компиляция DEX (D8)"; progress("Создание DEX…");
-            log.append("=== 4. D8: CLASS -> DEX ===\n");
-            compileDex(app, tools, androidJar, dexDir, classes, log);
+                cache.mark("ECJ");
+                stage = "Компиляция DEX (D8)"; progress("Создание DEX…");
+                log.append("=== 4. D8: CLASS -> DEX ===\n");
+                compileDex(app, tools, androidJar, dexDir, classes, log);
+                cache.mark("D8");
+                requireDexFile(new File(dexDir,"classes.dex"));
+                cache.save(".dex",dexKey,dexDir);
+            }
             File dex = new File(dexDir, "classes.dex");
             requireDexFile(dex);
             log.append("classes.dex: ").append(dex.length()).append(" байт\n\n");
@@ -229,6 +246,7 @@ public final class DragonApkBuilder {
             if (module) {
                 stage = "Упаковка базового модуля"; progress("Подготовка модуля…");
                 File result = DragonAabModuleBuilder.pack(resourceApk, dexDir, outputDir);
+                cache.mark("Модуль AAB");
                 log.append("Готов базовый модуль: ").append(result.getName());
                 return new Result(true, stage, log.toString(), result);
             }
@@ -236,6 +254,7 @@ public final class DragonApkBuilder {
             try {
                 packageUnsigned(resourceApk, dex, pending);
                 verifyUnsigned(pending);
+                cache.mark("Упаковка и проверка APK");
                 unsigned = new File(outputDir, safeProject.getName() + "-unsigned.apk");
                 if (Files.isSymbolicLink(unsigned.toPath())) {
                     throw new IOException("Символическая ссылка в целевом APK");
@@ -263,6 +282,12 @@ public final class DragonApkBuilder {
             if (work != null) deleteWorkingTree(work, 0);
             BUSY.set(false);
         }
+    }
+
+    private static List<File> sourcesUnder(File dir,List<File> all) {
+        List<File> selected=new ArrayList<>();
+        for(File f:all) if(f.toPath().startsWith(dir.toPath())) selected.add(f);
+        return selected;
     }
 
     private static File checkedProject(Context context, File input) throws IOException {
