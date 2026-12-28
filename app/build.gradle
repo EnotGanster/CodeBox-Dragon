@@ -3,15 +3,15 @@ plugins {
 }
 
 android {
-    namespace 'com.example.codeboxtest.preview'
+    namespace 'com.example.codeboxtest.enginebeta'
     compileSdk 35
 
     defaultConfig {
-        applicationId 'com.example.codeboxtest.preview'
+        applicationId 'com.example.codeboxtest.enginebeta'
         minSdk 26
         targetSdk 28
-        versionCode 7
-        versionName '1.0-preview12'
+        versionCode 8
+        versionName '1.0-engine-beta1'
     }
 
     packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += ['**/libaapt2.so'] } }

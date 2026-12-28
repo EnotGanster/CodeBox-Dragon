@@ -1,3 +1,7 @@
+**[CodeBox Dragon 1.0 Engine Beta 1 — возможности, ограничения и протокол проверки](ENGINE.md)**
+
+Ниже сохранена инструкция для исходной Preview 12.
+
 <img src="art/Dragon.png" width="152" alt="Белый дракон на закате">
 
 # CodeBox Dragon · Preview 12

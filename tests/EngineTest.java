@@ -37,6 +37,19 @@ public class EngineTest {
         assert hit.list().length==0;
         c.save(".dex",k,out);
         assert c.restore(".dex",k,hit);
+        Files.delete(restored.toPath());
+        for(int i=0;i<1000;i++) {
+            byte[] pattern=new byte[]{(byte)i,(byte)(i>>>8)};
+            Files.write(java.toPath(),pattern);
+            String next=key(c,src,tool);
+            assert !c.restore(".dex",next,hit);
+            Files.write(new File(out,"classes.dex").toPath(),pattern);
+            c.save(".dex",next,out);
+            assert c.restore(".dex",next,hit);
+            assert Arrays.equals(pattern,Files.readAllBytes(restored.toPath()));
+            Files.delete(restored.toPath());
+        }
+        System.out.println("PASS cache rotation x1000");
         Files.delete(java.toPath());
         assert !k.equals(key(c,src,tool));
     }
