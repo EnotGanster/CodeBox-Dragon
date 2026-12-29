@@ -194,7 +194,7 @@ public final class DragonSettingsCenter {
         }
         // Keep infrequently used installation controls inside the relevant subpage.
         if (section == DragonSettingsDiagnostics.APK) {
-            TextView buildTest = action("▶ Полная самопроверка APK");
+            TextView buildTest = action("▶ Проверить APK и повторную сборку");
             add(detailActions, buildTest, 8);
             buildTest.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { startFullApkTest(); }
@@ -239,10 +239,10 @@ public final class DragonSettingsCenter {
             return;
         }
         ++requestSerial; // An older quick-check must not overwrite the full-test result.
-        DragonStartupCheck.runAsync(activity.getApplicationContext());
+        DragonStartupCheck.runAsync(activity.getApplicationContext(), true);
         currentStatus.setText("Выполняется полная самопроверка APK…");
         currentStatus.setTextColor(PURPLE);
-        currentReport.setText("Создаётся временный тестовый проект: AAPT2 → ECJ → D8 → APK → подпись v2.\n"
+        currentReport.setText("Создаётся временный тестовый проект: AAPT2 → ECJ → D8 → APK → подпись v1/v2/v3. Затем повторяем сборку и сравниваем DEX.\n"
                 + "Это реальная проверка сборки. Рабочие проекты не изменяются.");
         pollFullApkTest(generation);
     }

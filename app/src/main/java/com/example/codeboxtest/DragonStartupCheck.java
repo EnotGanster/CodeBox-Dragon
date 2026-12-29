@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * on every app process start, and may be launched manually from Settings.
  *
  * Uses an isolated, hidden, disposable project; never compiles or modifies
- * a user's project. Existing APK builder and v2 signer remain untouched.
+ * a user's project. Existing APK builder and APK signer remain untouched.
  * NEVER call run() on the UI thread.
  */
 public final class DragonStartupCheck {
@@ -65,23 +65,31 @@ public final class DragonStartupCheck {
     }
 
     public static void runAsync(final Context context) {
+        runAsync(context, false);
+    }
+
+    static void runAsync(final Context context, final boolean repeat) {
         if (context == null) return;
         final Context app = context.getApplicationContext();
         if (RUNNING.get()) return;
         markChecking(app != null ? app : context);
         new Thread(new Runnable() {
-            @Override public void run() { DragonStartupCheck.run(app != null ? app : context); }
+            @Override public void run() { DragonStartupCheck.run(app != null ? app : context, repeat); }
         }, "dragon-health-manual").start();
     }
 
     /** Performs compilation, packaging, signing and verification in a worker. */
     public static void run(Context context) {
+        run(context, false);
+    }
+
+    private static void run(Context context, boolean repeat) {
         if (context == null || !RUNNING.compareAndSet(false, true)) return;
         Context app = context.getApplicationContext();
         if (app == null) app = context;
         SharedPreferences storage = prefs(app);
         storage.edit().putString(KEY_STATE, CHECKING)
-                .putString(KEY_LOG, "Идёт самопроверка: AAPT2 → ECJ → D8 → APK → v2...").apply();
+                .putString(KEY_LOG, "Идёт самопроверка: AAPT2 → ECJ → D8 → APK → v1/v2/v3...").apply();
         StringBuilder log = new StringBuilder("CODEBOX DRAGON — АВТОМАТИЧЕСКАЯ САМОПРОВЕРКА\n\n");
         File temporaryProject = null;
         File generatedOutput = null;
@@ -109,18 +117,35 @@ public final class DragonStartupCheck {
             prepareFixture(temporaryProject);
 
             log.append("[РЕАЛЬНАЯ КОМПИЛЯЦИЯ ТЕСТА]\n");
+            long start = android.os.SystemClock.elapsedRealtime();
             DragonApkBuilder.Result apk = DragonApkBuilder.build(app, temporaryProject);
             log.append(apk.details).append("\n\n");
             if (!apk.success || apk.unsignedApk == null || !apk.unsignedApk.isFile()) {
                 throw new IOException("Сборщик остановился на этапе: " + apk.stage);
             }
             generatedOutput = apk.unsignedApk.getParentFile();
-            log.append("[РЕАЛЬНАЯ ПОДПИСЬ APK V2]\n");
+            log.append("Первая сборка, мс: ").append(android.os.SystemClock.elapsedRealtime()-start).append('\n');
+            if (repeat) {
+                byte[] original = dexDigest(apk.unsignedApk);
+                log.append("\n[ПОВТОРНАЯ СБОРКА]\n");
+                start = android.os.SystemClock.elapsedRealtime();
+                apk = DragonApkBuilder.build(app, temporaryProject);
+                log.append(apk.details).append('\n');
+                if(!apk.success || apk.unsignedApk == null)
+                    throw new IOException("Сбой повторной сборки: " + apk.stage);
+                log.append("Повторная сборка, мс: ").append(android.os.SystemClock.elapsedRealtime()-start).append('\n');
+                if(!MessageDigest.isEqual(original,dexDigest(apk.unsignedApk)))
+                    throw new IOException("Содержимое classes.dex изменилось при повторной сборке");
+                log.append("✓ classes.dex совпадает в обеих сборках\n");
+            }
+            start = android.os.SystemClock.elapsedRealtime();
+            log.append("[РЕАЛЬНАЯ ПОДПИСЬ APK V1/V2/V3]\n");
             DragonApkV2Signer.Result signed = DragonApkV2Signer.sign(app, apk.unsignedApk);
             log.append(signed.details).append("\n\n");
             if (!signed.success || signed.signedApk == null || !signed.signedApk.isFile()) {
-                throw new IOException("Ошибка подписи или криптографической проверки v2");
+                throw new IOException("Ошибка подписи или криптографической проверки v1/v2/v3");
             }
+            log.append("Подпись и проверка, мс: ").append(android.os.SystemClock.elapsedRealtime()-start).append('\n');
             KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
             keyStore.load(null);
             Certificate certificate = keyStore.getCertificate(SIGNING_ALIAS);
@@ -132,9 +157,9 @@ public final class DragonStartupCheck {
             log.append("✓ ECJ Java + сгенерированный R.java\n");
             log.append("✓ D8 CLASS → DEX\n");
             log.append("✓ Упаковка неподписанного APK\n");
-            log.append("✓ Android Keystore, подпись APK v2, проверка\n");
+            log.append("✓ Android Keystore, подпись APK v1/v2/v3, проверка\n");
             log.append("APK: ГОТОВ (самопроверка пройдена)\n");
-            log.append("AAB: В РАЗРАБОТКЕ — зелёный статус относится только к APK.\n");
+            log.append("AAB в этой проверке не тестируется.\n");
             log.append("Приложения пользователя в самопроверке не изменялись.\n");
             success = true;
         } catch (Throwable error) {
@@ -151,6 +176,9 @@ public final class DragonStartupCheck {
                     // The parent/name are chosen exclusively by this run.
                     deleteOwnTree(out);
                     deleteOwnTree(temporaryProject);
+                    File stages = new File(app.getCacheDir(), "dragon-stage-v1");
+                    if (!Files.isSymbolicLink(stages.toPath()))
+                        deleteOwnTree(new File(stages, temporaryProject.getName()));
                 } else if (generatedOutput != null) {
                     // Defensive fallback; normally temporaryProject is always set first.
                     if (generatedOutput.getName().startsWith(PREFIX)) deleteOwnTree(generatedOutput);
@@ -163,6 +191,20 @@ public final class DragonStartupCheck {
                     .putString(KEY_LOG, log.toString())
                     .putLong(KEY_DATE, System.currentTimeMillis()).apply();
             RUNNING.set(false);
+        }
+    }
+
+    static byte[] dexDigest(File apk) throws Exception {
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(apk)) {
+            java.util.zip.ZipEntry dex = zip.getEntry("classes.dex");
+            if (dex == null || dex.getSize() <= 0) throw new IOException("Нет classes.dex");
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            try (java.io.InputStream stream = zip.getInputStream(dex)) {
+                byte[] buffer = new byte[32768];
+                int n;
+                while ((n = stream.read(buffer)) != -1) digest.update(buffer,0,n);
+            }
+            return digest.digest();
         }
     }
 
