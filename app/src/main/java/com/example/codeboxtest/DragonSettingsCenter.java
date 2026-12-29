@@ -225,7 +225,7 @@ public final class DragonSettingsCenter {
             }
         });
         add(content, label("Проверка инструментов не удаляет и не заменяет проекты. "
-                + "Автоматическая диагностика не создаёт новые ключи и не запускает установщик.",
+                + "Для подписи тестовой сборки Dragon может создать локальные ключи. Установщик не запускается.",
                 12, MUTED, false), 20);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, -1));
         root.requestFocus();
@@ -233,13 +233,12 @@ public final class DragonSettingsCenter {
     }
 
     private void startFullApkTest() {
-        if (DragonStartupCheck.isRunning()) {
-            Toast.makeText(activity, "Полная самопроверка уже выполняется", Toast.LENGTH_SHORT).show();
+        if (!DragonStartupCheck.runAsync(activity.getApplicationContext(), true)) {
+            Toast.makeText(activity, "Дождитесь завершения текущей проверки и повторите запуск", Toast.LENGTH_SHORT).show();
             showFullApkTestLog();
             return;
         }
         ++requestSerial; // An older quick-check must not overwrite the full-test result.
-        DragonStartupCheck.runAsync(activity.getApplicationContext(), true);
         currentStatus.setText("Выполняется самопроверка APK и AAB…");
         currentStatus.setTextColor(PURPLE);
         currentReport.setText("Создаётся временный тестовый проект: AAPT2 → ECJ → D8 → APK → подпись v1/v2/v3. Затем сравниваем DEX двух сборок, собираем и подписываем AAB.\n"

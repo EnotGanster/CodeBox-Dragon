@@ -1,3 +1,5 @@
+**[CodeBox Dragon 1.0.0 · установка и проверки](RELEASE_1.0.0.md)**
+
 **[CodeBox Dragon 1.0 Engine RC11 · проверка APK и AAB](RC11.md)**
 
 **[CodeBox Dragon 1.0 Engine RC10 · изменения и проверки](RC10.md)**

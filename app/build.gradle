@@ -10,8 +10,8 @@ android {
         applicationId 'com.example.codeboxtest.enginetest7'
         minSdk 26
         targetSdk 28
-        versionCode 30
-        versionName '1.0-engine-rc11'
+        versionCode 31
+        versionName '1.0.0'
     }
 
     packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += ['**/libaapt2.so'] } }

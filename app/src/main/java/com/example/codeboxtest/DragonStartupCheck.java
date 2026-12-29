@@ -43,12 +43,19 @@ public final class DragonStartupCheck {
     private DragonStartupCheck() { }
 
     public static String state(Context context) {
-        return prefs(context).getString(KEY_STATE, UNKNOWN);
+        return effectiveState(prefs(context).getString(KEY_STATE, UNKNOWN), RUNNING.get());
+    }
+
+    static String effectiveState(String saved, boolean active) {
+        if (active) return CHECKING;
+        return CHECKING.equals(saved) ? FAILED : saved;
     }
 
     public static String report(Context context) {
+        if (CHECKING.equals(prefs(context).getString(KEY_STATE, UNKNOWN)) && !RUNNING.get())
+            return "Предыдущая проверка была прервана. Нажмите «Проверить APK и AAB» для повторного запуска.";
         return prefs(context).getString(KEY_LOG,
-                "Самопроверка ещё не выполнялась. Откройте Dragon или нажмите «Проверить всё».");
+                "Самопроверка ещё не выполнялась. Откройте Dragon или нажмите «Проверить APK и AAB».");
     }
 
     public static long checkedAt(Context context) {
@@ -59,7 +66,7 @@ public final class DragonStartupCheck {
 
     /** Clear a previous green result before a new startup/install cycle. */
     public static void markChecking(Context context) {
-        prefs(context).edit().putString(KEY_STATE, CHECKING)
+        prefs(context).edit().putString(KEY_STATE, CHECKING).remove(KEY_DATE)
                 .putString(KEY_LOG, "Подготавливаем инструменты для автоматической проверки…")
                 .apply();
     }
@@ -68,14 +75,20 @@ public final class DragonStartupCheck {
         runAsync(context, false);
     }
 
-    static void runAsync(final Context context, final boolean repeat) {
-        if (context == null) return;
+    static boolean runAsync(final Context context, final boolean repeat) {
+        if (context == null) return false;
         final Context app = context.getApplicationContext();
-        if (!RUNNING.compareAndSet(false, true)) return;
-        markChecking(app != null ? app : context);
-        new Thread(new Runnable() {
-            @Override public void run() { execute(app != null ? app : context, repeat); }
-        }, "dragon-health-manual").start();
+        if (!RUNNING.compareAndSet(false, true)) return false;
+        try {
+            markChecking(app != null ? app : context);
+            new Thread(new Runnable() {
+                @Override public void run() { execute(app != null ? app : context, repeat); }
+            }, "dragon-health-manual").start();
+            return true;
+        } catch (RuntimeException | Error failure) {
+            RUNNING.set(false);
+            throw failure;
+        }
     }
 
     /** Performs compilation, packaging, signing and verification in a worker. */
@@ -92,7 +105,7 @@ public final class DragonStartupCheck {
         Context app = context.getApplicationContext();
         if (app == null) app = context;
         SharedPreferences storage = prefs(app);
-        storage.edit().putString(KEY_STATE, CHECKING)
+        storage.edit().putString(KEY_STATE, CHECKING).remove(KEY_DATE)
                 .putString(KEY_LOG, "Идёт самопроверка: AAPT2 → ECJ → D8 → APK → v1/v2/v3...").apply();
         StringBuilder log = new StringBuilder("CODEBOX DRAGON — АВТОМАТИЧЕСКАЯ САМОПРОВЕРКА\n\n");
         File temporaryProject = null;

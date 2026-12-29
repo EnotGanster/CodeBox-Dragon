@@ -8,6 +8,11 @@ public class ProbeTest {
     public static void main(String[] args) throws Exception {
         File project=new File(".dragon-check-0123456789abcdef0123456789abcdef").getCanonicalFile();
         if(args.length==0){
+            assert "FAILED".equals(DragonStartupCheck.effectiveState("CHECKING",false));
+            for(String state:new String[]{"READY","FAILED","UNKNOWN","CHECKING"}){
+                assert "CHECKING".equals(DragonStartupCheck.effectiveState(state,true));
+                if(!"CHECKING".equals(state))assert state.equals(DragonStartupCheck.effectiveState(state,false));
+            }
             for(String bad:new String[]{".dragon-check-","../Test",".dragon-check-123",project.getName()+"x",".dragon-check-../../Test"})
                 assert !DragonAabModuleBuilder.validOutputName(bad);
             assert DragonAabModuleBuilder.validOutputName(project.getName());
