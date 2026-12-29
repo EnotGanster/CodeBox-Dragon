@@ -591,7 +591,7 @@ public final class DragonMobileCodeEditor {
                 }).show();
     }
 
-    private void goToLine(int line) {
+    void goToLine(int line) {
         if (line < 1) { notifyShort("Номер строки должен быть положительным"); return; }
         Editable text = editor.getText();
         int current = 1;
@@ -793,6 +793,7 @@ public final class DragonMobileCodeEditor {
         if(isXml())addMenuItem(content,"▦","Макет",popup,v->DragonCanvas.open(activity,editor));
         if(isJava()||isKotlin())addMenuItem(content,"Aa","Дополнить код",popup,v->DragonSuggest.show(editor,isKotlin()));
         if(isJava()||isKotlin()){
+            addMenuItem(content,"{ }","Проверить скобки и выровнять",popup,v->formatCode());
             addMenuItem(content,"≡","Структура файла",popup,v->outline(false));
             addMenuItem(content,"+","Добавить импорт",popup,v->outline(true));
         }
@@ -831,6 +832,20 @@ public final class DragonMobileCodeEditor {
         popup.showAsDropDown(anchor, anchor.getWidth() - width, -dp(3));
     }
 
+    private void formatCode(){
+        String original=editor.getText().toString();
+        try{
+            String result=DragonFormat.indent(original);
+            if(original.equals(result)){notifyShort("Скобки и отступы в порядке");return;}
+            new android.app.AlertDialog.Builder(activity).setTitle("Выровнять отступы?")
+                .setMessage(DragonFormat.compare(original,result)).setNegativeButton("Отмена",null)
+                .setPositiveButton("Применить",(d,i)->{if(editor.getText().toString().equals(original))editor.getText().replace(0,editor.length(),result);}).show();
+        }catch(DragonFormat.Issue error){
+            goToLine(error.line);
+            notifyShort(error.getMessage());
+        }
+    }
+
     private void outline(boolean imports){
         String code=editor.getText().toString();
         java.util.Map<String,Integer> map=imports?java.util.Collections.emptyMap():DragonOutline.lines(code);
@@ -859,7 +874,7 @@ public final class DragonMobileCodeEditor {
                     byte[] data=h.readVersion(rel,versions.get(i).id);
                     String value=decodeUtf8(data,startsWithBom(data));
                     new android.app.AlertDialog.Builder(activity).setTitle("Заменить текст в редакторе?")
-                        .setMessage(value.length()>600?value.substring(0,600)+"…":value)
+                        .setMessage(DragonFormat.compare(editor.getText().toString(),value))
                         .setNegativeButton("Отмена",null).setPositiveButton("Восстановить",(b,j)->editor.getText().replace(0,editor.length(),value)).show();
                 }catch(Exception e){android.widget.Toast.makeText(activity,e.getMessage(),1).show();}
             }).setNegativeButton("Закрыть",null).show();

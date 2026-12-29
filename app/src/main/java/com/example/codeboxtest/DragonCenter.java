@@ -52,6 +52,7 @@ final class DragonCenter {
     }
     static void output(MainActivity a,File project,File f){
         boolean apk=f.getName().endsWith(".apk");
+        if(apk){DragonPackages.open(a,project,f,false);return;}
         String[] actions={"Сохранить","История сборок",apk?"Установить APK":"Проверить Bundletool"};
         new AlertDialog.Builder(a).setTitle(f.getName()).setItems(actions,(v,i)->{
             if(i==0)a.studio.save(f);

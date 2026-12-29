@@ -8,6 +8,7 @@ final class DragonCanvas {
     private final Activity a;
     private final DragonLayout model;
     private final LinearLayout preview;
+    private boolean dark;
     private int selected=-1;
     private LinearLayout box(int orientation){
         LinearLayout l=new LinearLayout(a);l.setOrientation(orientation);return l;
@@ -27,7 +28,32 @@ final class DragonCanvas {
         preview.setPadding(p,p,p,p);
         button(tools,"+ Виджет",()->new AlertDialog.Builder(a).setTitle("Добавить").setItems(DragonLayout.LABELS,(d,i)->edit(i,null)).show());
         button(tools,"↑",()->move(-1));button(tools,"↓",()->move(1));
-        page.addView(tools);ScrollView scroll=new ScrollView(a);scroll.addView(preview);
+        page.addView(tools);
+        LinearLayout modes=box(0);
+        ScrollView scroll=new ScrollView(a);
+        HorizontalScrollView wide=new HorizontalScrollView(a);wide.setFillViewport(true);
+        wide.addView(preview);scroll.addView(wide);
+        button(modes,"Свет / тьма",()->{dark=!dark;draw();});
+        button(modes,"Ширина",()->new AlertDialog.Builder(a).setTitle("Ширина макета, dp")
+            .setItems(new String[]{"По окну","320","412","600","840"},(dialog,i)->{
+                wide.setFillViewport(i==0);
+                ViewGroup.LayoutParams lp=preview.getLayoutParams();
+                lp.width=i==0?-1:Math.round(new int[]{0,320,412,600,840}[i]*a.getResources().getDisplayMetrics().density);
+                preview.setLayoutParams(lp);draw();
+            }).show());
+        button(modes,"Копия",()->{
+            if(selected<0){Toast.makeText(a,"Выберите элемент",0).show();return;}
+            DragonLayout.Item old=model.rows.get(selected);
+            DragonLayout.Item copy=new DragonLayout.Item(old.kind,"copy_"+model.rows.size(),old.text,old.size);
+            copy.width=old.width;copy.height=old.height;copy.ink=old.ink;copy.fill=old.fill;
+            copy.margin=old.margin;copy.padding=old.padding;copy.opacity=old.opacity;copy.gravity=old.gravity;
+            for(int j=1;j<=61;j++){
+                copy.id="copy_"+j;
+                try{model.check(copy,null);model.rows.add(++selected,copy);draw();return;}catch(IOException ignore){}
+            }
+            Toast.makeText(a,"Нет места для копии",0).show();
+        });
+        page.addView(modes);
         page.addView(scroll,new LinearLayout.LayoutParams(-1,(int)(a.getResources().getDisplayMetrics().heightPixels*.43)));
         new AlertDialog.Builder(a).setTitle("Удерживайте для переноса").setView(page)
             .setNegativeButton("Отмена",null).setPositiveButton("Применить XML",(d,i)->editor.getText().replace(0,editor.length(),model.xml())).show();
@@ -40,6 +66,7 @@ final class DragonCanvas {
     }
     void draw(){
         preview.removeAllViews();
+        preview.setBackgroundColor(dark?0xff171929:0xffffffff);
         for(DragonLayout.Item row:model.rows){
             TextView v;
             switch(row.kind){
@@ -49,20 +76,22 @@ final class DragonCanvas {
                 case 4:v=new Switch(a);break;
                 default:v=new TextView(a);
             }
+            if(dark){v.setTextColor(0xfffafaff);v.setHintTextColor(0xffc1bfd0);if(row.kind==1&&row.fill.isEmpty())v.setBackgroundColor(0xff514681);}
             if(row.kind==2)v.setHint(row.text);else v.setText(row.text);
             v.setTextSize(row.size);v.setMinHeight((int)(44*a.getResources().getDisplayMetrics().density));
             if(preview.getChildCount()==selected)v.setBackgroundColor(0x33680dcc);
             v.setOnClickListener(x->{selected=model.rows.indexOf(row);draw();edit(row.kind,row);});
             if(!row.ink.isEmpty()){
                 int color=android.graphics.Color.parseColor(row.ink);
-                if(row.kind==2)v.setHintTextColor(color);else v.setTextColor(color);
+                if(dark){v.setTextColor(0xfffafaff);v.setHintTextColor(0xffc1bfd0);if(row.kind==1&&row.fill.isEmpty())v.setBackgroundColor(0xff514681);}
+            if(row.kind==2)v.setHintTextColor(color);else v.setTextColor(color);
             }
             if(!row.fill.isEmpty())v.setBackgroundColor(android.graphics.Color.parseColor(row.fill));
             v.setOnLongClickListener(x->x.startDragAndDrop(android.content.ClipData.newPlainText("Dragon",row.id),new View.DragShadowBuilder(x),row,0));
             v.setOnDragListener((x,event)->{
                 if(!model.rows.contains(event.getLocalState()))return false;
                 if(event.getAction()==DragEvent.ACTION_DRAG_ENTERED)x.setAlpha(.5f);
-                if(event.getAction()==DragEvent.ACTION_DRAG_EXITED||event.getAction()==DragEvent.ACTION_DRAG_ENDED)x.setAlpha(1f);
+                if(event.getAction()==DragEvent.ACTION_DRAG_EXITED||event.getAction()==DragEvent.ACTION_DRAG_ENDED)x.setAlpha(row.opacity/100f);
                 if(event.getAction()==DragEvent.ACTION_DROP){
                     int at=model.rows.indexOf(row);
                     DragonLayout.Item dragged=(DragonLayout.Item)event.getLocalState();
@@ -71,7 +100,13 @@ final class DragonCanvas {
                 return true;
             });
             float dp=a.getResources().getDisplayMetrics().density;
-            preview.addView(v,row.width==0?-1:Math.round(row.width*dp),row.height==0?-2:Math.round(row.height*dp));
+            v.setAlpha(row.opacity/100f);
+            int pad=Math.round(row.padding*dp),margin=Math.round(row.margin*dp);
+            if(pad>0)v.setPadding(pad,pad,pad,pad);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(row.width==0?-1:Math.round(row.width*dp),row.height==0?-2:Math.round(row.height*dp));
+            lp.setMargins(margin,margin,margin,margin);
+            lp.gravity=row.gravity.equals("end")?Gravity.END:row.gravity.equals("center")?Gravity.CENTER_HORIZONTAL:Gravity.START;
+            preview.addView(v,lp);
         }
     }
     void edit(int kind,DragonLayout.Item old){
@@ -90,6 +125,17 @@ final class DragonCanvas {
             if(old.height>0)height.setText(""+old.height);
             ink.setText(old.ink);fill.setText(old.fill);
         }
+        EditText pad=new EditText(a),margin=new EditText(a),alpha=new EditText(a);
+        pad.setHint("Внутренний отступ, dp");margin.setHint("Внешний отступ, dp");alpha.setHint("Непрозрачность, %");
+        for(EditText e:new EditText[]{pad,margin,alpha}){e.setInputType(2);form.addView(e);}
+        String[] values={"","start","center","end"};
+        Spinner align=new Spinner(a);align.setAdapter(new ArrayAdapter<String>(a,android.R.layout.simple_spinner_dropdown_item,new String[]{"По умолчанию","Слева","По центру","Справа"}));form.addView(align);
+        if(old!=null){
+            align.setSelection(java.util.Arrays.asList(values).indexOf(old.gravity));
+            if(old.padding>0)pad.setText(""+old.padding);
+            if(old.margin>0)margin.setText(""+old.margin);
+            if(old.opacity!=100)alpha.setText(""+old.opacity);
+        }
         ScrollView scroll=new ScrollView(a);scroll.addView(form);
         AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle(DragonLayout.LABELS[kind]).setView(scroll).setNegativeButton("Отмена",null).setPositiveButton("Готово",null);
         if(old!=null)b.setNeutralButton("Удалить",(d,i)->{model.rows.remove(old);selected=-1;draw();});
@@ -99,6 +145,9 @@ final class DragonCanvas {
                 DragonLayout.Item item=new DragonLayout.Item(kind,id.getText().toString(),text.getText().toString(),Integer.parseInt(size.getText().toString()));
                 item.width=Integer.parseInt("0"+width.getText());item.height=Integer.parseInt("0"+height.getText());
                 item.ink=ink.getText().toString().trim();item.fill=fill.getText().toString().trim();
+                item.gravity=values[align.getSelectedItemPosition()];
+                item.padding=Integer.parseInt("0"+pad.getText());item.margin=Integer.parseInt("0"+margin.getText());
+                if(alpha.length()>0)item.opacity=Integer.parseInt(alpha.getText().toString());
                 model.check(item,old);
                 if(old==null)model.rows.add(item);else model.rows.set(model.rows.indexOf(old),item);
                 selected=model.rows.indexOf(item);draw();dialog.dismiss();

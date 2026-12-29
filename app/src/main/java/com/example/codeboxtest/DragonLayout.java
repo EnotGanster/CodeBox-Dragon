@@ -10,7 +10,8 @@ final class DragonLayout {
     static final String[] LABELS={"Текст","Кнопка","Поле ввода","Флажок","Переключатель"};
     static final class Item {
         int kind,size,width,height;
-        String ink="",fill="";
+        String ink="",fill="",gravity="";
+        int padding,margin,opacity=100;
         String id,text;
         Item(int kind,String id,String text,int size){this.kind=kind;this.id=id;this.text=text;this.size=size;}
     }
@@ -30,6 +31,8 @@ final class DragonLayout {
         if(item.width<0||item.height<0||item.width>2048||item.height>2048||
            !item.ink.matches("(?:#[a-fA-F0-9]{6})?")||!item.fill.matches("(?:#[a-fA-F0-9]{6})?"))
             throw new IOException("Размеры до 2048 dp, цвета в формате #RRGGBB");
+        if(!item.gravity.matches("|start|center|end")||item.padding<0||item.padding>128||item.margin<0||item.margin>128||item.opacity<10||item.opacity>100)
+            throw new IOException("Отступы 0–128 dp, непрозрачность 10–100%");
         if(previous==null&&rows.size()>=60)throw new IOException("Максимум 60 элементов");
     }
     static String escape(String v){
@@ -40,6 +43,10 @@ final class DragonLayout {
         for(Item i:rows)b.append("    <").append(TYPES[i.kind]).append(" android:id=\"@+id/").append(i.id)
             .append("\" android:layout_width=").append(i.width==0?"\"match_parent":"\""+i.width+"dp")
             .append("\" android:layout_height=\"").append(i.height==0?"wrap_content":i.height+"dp")
+            .append(i.gravity.isEmpty()?"":"\" android:layout_gravity=\""+i.gravity)
+            .append(i.padding==0?"":"\" android:padding=\""+i.padding+"dp")
+            .append(i.margin==0?"":"\" android:layout_margin=\""+i.margin+"dp")
+            .append(i.opacity==100?"":"\" android:alpha=\"0."+i.opacity)
             .append(i.ink.isEmpty()?"":"\" android:"+(i.kind==2?"textColorHint":"textColor")+"=\""+i.ink)
             .append(i.fill.isEmpty()?"":"\" android:background=\""+i.fill)
             .append("\" android:textSize=\"").append(i.size)
@@ -62,6 +69,14 @@ final class DragonLayout {
                     if(k.endsWith("width"))i.width=n;else i.height=n;
                 }else if(k.startsWith("text"))i.ink=v;
                 else if(k.equals("background"))i.fill=v;
+            }
+            Matcher style=Pattern.compile("android:(layout_gravity|padding|layout_margin|alpha)=\"(start|center|end|[0-9]{1,3}dp|0[.][0-9]{2})\"").matcher(m.group());
+            while(style.find()){
+                String k=style.group(1),v=style.group(2);
+                if(k.equals("layout_gravity"))i.gravity=v;
+                if(k.equals("alpha")&&v.startsWith("0."))i.opacity=Integer.parseInt(v.substring(2));
+                if(k.equals("padding")&&v.endsWith("dp"))i.padding=Integer.parseInt(v.replace("dp",""));
+                if(k.equals("layout_margin")&&v.endsWith("dp"))i.margin=Integer.parseInt(v.replace("dp",""));
             }
             l.check(i,null);l.rows.add(i);
         }

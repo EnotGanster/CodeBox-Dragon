@@ -75,6 +75,7 @@ final class DragonMenu {
         if(inside)row("Проверить проект","check",()->a.onCheckProject(f));
         else row("Открыть","open",()->a.onOpenProject(f));
         row("Собрать APK / AAB","build",()->s.build(f,null));
+        row("Зависимости Gradle","library",()->DragonCatalog.inspect(a,f));
         if(!inside)row("Поиск и замена в проекте","code",()->DragonSearch.form(a,f,null));
         row("Восстановление","tools",()->{if(DragonStudio.running.get())DragonCenter.busy(a);else DragonRecoveryCenter.show(a,f);});
         row("Импортировать из ZIP","import",()->a.onImportZip(f));

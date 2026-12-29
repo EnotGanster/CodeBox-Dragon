@@ -118,6 +118,7 @@ final class DragonBuildWindow {
         button(actions,"Установить android.jar",TEAL,5);
         button(actions,"Установить инструменты из ZIP",STEEL,6);
         button(actions,"Сохранить APK / AAB",PURPLE,7);
+        button(commands,"Dragon Doctor",TEAL,20);
         button(commands,"Открыть полный журнал",PURPLE,8);
         pair(commands,"Сохранить TXT",GRAY,9,"Поделиться",GRAY,10);
 
@@ -270,6 +271,7 @@ final class DragonBuildWindow {
                 if(log.text.length()>150000){toast("Большой журнал сохраните в TXT и отправьте файл");return;}
                 a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_TEXT,log.text),"Поделиться журналом"));break;
+            case 20:DragonDoctor.show(a,project,log,()->{if(viewer!=null)viewer.dismiss();dialog.dismiss();});break;
             case 17:audit();break;
             case 18:chooseQueue(false);break;
             case 19:chooseQueue(true);break;

@@ -68,6 +68,8 @@ public final class DragonApkV2Signer {
             X509Certificate cert=selected.cert;
             temp = File.createTempFile(".dragon-v2-", ".apk", directory);
             signWithKey(unsignedApk, temp, privateKey, cert);
+            try{DragonPackages.remember(app.getFilesDir(),directory.getName(),signed);}
+            catch(Exception ex){log.append("Предыдущая версия не сохранена в архиве · ").append(ex).append('\n');}
             Files.move(temp.toPath(), signed.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             temp = null;
             log.append("Проверка подписи v1/v2/v3: УСПЕХ\n");

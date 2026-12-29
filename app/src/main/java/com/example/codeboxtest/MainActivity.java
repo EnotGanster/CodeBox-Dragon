@@ -178,6 +178,10 @@ public class MainActivity extends Activity
 
     private int dashboard;
     private void showHome(){homePage(0);}
+    boolean editorVisible(){return mobileEditor!=null;}
+    void doctorLine(File p,File f,int line){
+        try{if(mobileEditor==null)openMobileEditor(p,f,"",null,0);mobileEditor.jumpTo(f,line);}catch(Exception e){studio.error(e);}
+    }
     void resumeSource(File project, File file){
         try{openMobileEditor(project,file,"",null,0);}
         catch(Exception e){showError("Не удалось открыть файл",e);}

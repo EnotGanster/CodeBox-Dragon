@@ -103,6 +103,13 @@ public final class DragonTabletApkInstaller {
                 }).setNegativeButton("Отмена", null).show();
     }
 
+    static void specific(MainActivity a,File project,File apk,boolean old)throws IOException{
+        if(Build.VERSION.SDK_INT<29){a.studio.save(apk);return;}
+        if(!a.getPackageManager().canRequestPackageInstalls()){install(a,project,null);return;}
+        if(old&&!java.util.Arrays.asList(DragonPackages.versions(a.getFilesDir(),project.getName())).contains(apk))throw new IOException("Версия недоступна");
+        confirm(a,apk,null);
+    }
+
     private static void confirm(final Activity activity, final File source,
                                 final Observer observer) {
         new AlertDialog.Builder(activity)
@@ -137,6 +144,11 @@ public final class DragonTabletApkInstaller {
                 try {
                     // Recheck before reading: project output can change after dialog opens.
                     String name = apk.getName();
+                    if(name.matches("[0-9]{13}-[a-f0-9-]{36}[.]apk")){
+                        String project=apk.getParentFile().getName();
+                        if(!java.util.Arrays.asList(DragonPackages.versions(app.getFilesDir(),project)).contains(apk))
+                            throw new IOException("Архивная версия недоступна");
+                    }else{
                     String projectName = name.endsWith("-bundletool-universal.apk")
                             ? name.substring(0, name.length() - "-bundletool-universal.apk".length())
                             : name.substring(0, name.length() - "-signed.apk".length());
@@ -148,6 +160,8 @@ public final class DragonTabletApkInstaller {
                             || Files.isSymbolicLink(apk.toPath())) {
                         throw new IOException("APK расположен вне каталога проекта");
                     }
+                    }
+                    DragonApkV2Signer.verifySigned(apk);
                     requireApk(apk);
                     long expected = apk.length();
                     MessageDigest before = MessageDigest.getInstance("SHA-256");

@@ -334,6 +334,7 @@ public final class DragonPhoneTabWorkspace {
         if (activeEditor != null) activeEditor.release();
     }
 
+    void jumpTo(File f,int line){addFileTab(f);if(activeTab!=null&&activeTab.file.equals(f)&&activeEditor!=null)activeEditor.goToLine(line);}
     void openFile(File file){ addFileTab(file); }
     void more(View anchor){ if(activeEditor!=null)activeEditor.showActions(anchor); }
     boolean ready(){

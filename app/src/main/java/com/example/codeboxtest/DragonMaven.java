@@ -38,7 +38,9 @@ final class DragonMaven {
                 File gradle=new File(project,name);
                 if(!gradle.exists()) continue;
                 if(Files.isSymbolicLink(gradle.getParentFile().toPath())) throw new IOException("Ссылка app");
-                Matcher m=DIRECT.matcher(read(gradle).replaceAll("(?s)/\\*.*?\\*/",""));
+                String script=read(gradle).replaceAll("(?s)/\\*.*?\\*/","");
+                for(String coord:DragonCatalog.aliases(project,script))add(coord);
+                Matcher m=DIRECT.matcher(script);
                 while(m.find()) add(m.group(1));
                 break;
             }
