@@ -46,6 +46,22 @@ final class DragonResume {
         }
     }
 
+    private boolean continuing;
+
+    // Called under the process-wide build lock. Never replace a changed queue.
+    void begin(List<String> plan,boolean bundle,List<String> expected) throws IOException {
+        List<String> current=pending(bundle);
+        if(!current.equals(expected))
+            throw new IOException("Очередь изменилась. Откройте её заново.");
+        continuing=!current.isEmpty();
+        if(plan.isEmpty() || new HashSet<>(plan).size()!=plan.size()
+                || (continuing && !current.containsAll(plan))) throw new InvalidQueue();
+        List<String> journal=new ArrayList<>(plan);
+        if(continuing)current.removeAll(plan);
+        journal.addAll(current);
+        save(journal,bundle);
+    }
+
     // Commit only after a job returns. Interrupted jobs stay first for the next launch.
     void advance(List<String> plan,int index,boolean bundle,boolean built,boolean stopped)
             throws IOException {
@@ -55,7 +71,7 @@ final class DragonResume {
         if(remaining.isEmpty() || !remaining.get(0).equals(plan.get(index)))
             throw new InvalidQueue();
         String current=remaining.remove(0);
-        if(!built && plan.size()>1) remaining.add(current);
+        if(!built && (continuing || plan.size()>1)) remaining.add(current);
         save(remaining,bundle);
     }
 }

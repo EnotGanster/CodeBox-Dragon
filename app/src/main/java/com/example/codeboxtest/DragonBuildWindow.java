@@ -395,7 +395,7 @@ final class DragonBuildWindow {
             if(!pending.isEmpty()&&!DragonStudio.running.get()) {
                 new AlertDialog.Builder(a).setTitle("Незавершённые проекты · "+(bundle?"AAB":"APK"))
                   .setMessage(String.join("\n",pending))
-                  .setPositiveButton("Продолжить",(v,w)->start(bundle,pending))
+                  .setPositiveButton("Продолжить",(v,w)->start(bundle,pending,pending))
                   .setNegativeButton("Отмена",null)
                   .setNeutralButton("Забыть очередь",(v,w)->forgetQueue(bundle)).show();
                 return;
@@ -425,6 +425,10 @@ final class DragonBuildWindow {
         start(bundle,java.util.Collections.singletonList(project.getName()));
     }
     private void start(final boolean bundle,final java.util.List<String> plan){
+        start(bundle,plan,java.util.Collections.emptyList());
+    }
+    private void start(final boolean bundle,final java.util.List<String> plan,
+                       final java.util.List<String> expected){
         if(!DragonStudio.running.compareAndSet(false,true)){toast("Сборка уже выполняется");return;}
         stopQueue=false;startedAt=android.os.SystemClock.elapsedRealtime();summary="";
         busy=true;dialog.setCancelable(false);enable(actions,false);actions.setAlpha(.60f);
@@ -441,10 +445,10 @@ final class DragonBuildWindow {
                     .setNegativeButton("Продолжить",null).show();
             return true;
         });
-        try { DragonQueueService.submit(a,()->runPlan(bundle,plan)); }
+        try { DragonQueueService.submit(a,()->runPlan(bundle,plan,expected)); }
         catch(RuntimeException launch){
             toast("Фоновая служба недоступна. Оставьте приложение открытым.");
-            new Thread(()->runPlan(bundle,plan),"DragonLocal").start();
+            new Thread(()->runPlan(bundle,plan,expected),"DragonLocal").start();
         }
     }
 
@@ -529,14 +533,14 @@ final class DragonBuildWindow {
             return ok?result:null;
     }
 
-    private void runPlan(boolean bundle,java.util.List<String> plan){
+    private void runPlan(boolean bundle,java.util.List<String> plan,java.util.List<String> expected){
         StringBuilder report=new StringBuilder();
         File result=null;
         int completed=0;
         DragonResume resume=new DragonResume(a.getFilesDir());
         boolean storageError=false;
         try {
-            resume.save(plan,bundle);
+            resume.begin(plan,bundle,expected);
             for(int index=0;index<plan.size() && !stopQueue;index++) {
                 String name=plan.get(index);
                 File built=null;
@@ -555,7 +559,7 @@ final class DragonBuildWindow {
         final boolean ok=!storageError && completed==plan.size();
         final boolean paused=stopQueue && !storageError && !ok;
         if(paused)report.append("Очередь остановлена. Проверьте оставшиеся задания в очереди.\n");
-        if(!paused && !ok && !storageError && plan.size()>1)
+        if(!paused && !ok && !storageError && (plan.size()>1 || !expected.isEmpty()))
             report.append("Проекты с ошибками остались в очереди. Исправьте ошибки и нажмите «Продолжить».\n");
         final String stats=String.format(Locale.US,"\n%.1f с",(android.os.SystemClock.elapsedRealtime()-startedAt)/1000.0)
                 +(plan.size()>1?" · "+completed+"/"+plan.size():(result==null?"":String.format(Locale.US," · %.2f МиБ",result.length()/1048576d)));
