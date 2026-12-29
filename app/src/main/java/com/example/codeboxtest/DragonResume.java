@@ -17,16 +17,39 @@ final class DragonResume {
         rows.add(0,bundle?"AAB":"APK");
         Path tmp=Files.createTempFile(file.getParentFile().toPath(),"queue-",".tmp");
         try {
-            Files.write(tmp,rows,StandardCharsets.UTF_8);
+            try(FileOutputStream stream=new FileOutputStream(tmp.toFile())) {
+                stream.write((String.join("\n",rows)+"\n").getBytes(StandardCharsets.UTF_8));
+                stream.getFD().sync();
+            }
             Files.move(tmp,file.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
         } finally {Files.deleteIfExists(tmp);}
     }
 
+
+    static final class InvalidQueue extends IOException {
+        InvalidQueue(){super("Повреждён список проектов");}
+    }
     List<String> pending(boolean bundle) throws IOException {
-        File file=path(bundle);
-        if(!file.isFile() || file.length()>4096 || Files.isSymbolicLink(file.toPath())) return Collections.emptyList();
-        List<String> rows=Files.readAllLines(file.toPath(),StandardCharsets.UTF_8);
-        if(rows.size()<2 || !rows.remove(0).equals(bundle?"AAB":"APK")) return Collections.emptyList();
-        return DragonWorkPolicy.plan(rows.get(0),rows);
+        Path file=path(bundle).toPath();
+        if(Files.notExists(file,LinkOption.NOFOLLOW_LINKS)) return Collections.emptyList();
+        if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS) || Files.size(file)>4096)
+            throw new InvalidQueue();
+        try {
+            List<String> rows=Files.readAllLines(file,StandardCharsets.UTF_8);
+            if(rows.size()<2 || rows.size()>33 || !rows.remove(0).equals(bundle?"AAB":"APK"))
+                throw new InvalidQueue();
+            List<String> result=DragonWorkPolicy.plan(rows.get(0),rows);
+            if(!rows.equals(result))throw new InvalidQueue();
+            return result;
+        } catch(IllegalArgumentException | java.nio.charset.CharacterCodingException ex){
+            throw new InvalidQueue();
+        }
+    }
+
+    // Commit only after a job returns. Interrupted jobs stay first for the next launch.
+    void advance(List<String> plan,int index,boolean bundle,boolean built,boolean stopped)
+            throws IOException {
+        if(stopped && !built)return;
+        save(plan.subList(index+1,plan.size()),bundle);
     }
 }

@@ -47,6 +47,7 @@ final class DragonBuildWindow {
         sdk=text("",14,GREEN,false);card().addView(sdk);
         actions=column();page.addView(actions,-1,-2);
         pair(actions,"Собрать APK",VIOLET,1,"Собрать AAB",BLUE,2);
+        pair(actions,"Очередь APK",STEEL,18,"Очередь AAB",STEEL,19);
         pair(actions,"Установить APK",TEAL,3,"Запустить",STEEL,4);
         button(actions,"Проверить собранный APK",TEAL,17);
         button(actions,"Установить android.jar",TEAL,5);
@@ -204,6 +205,8 @@ final class DragonBuildWindow {
                 a.startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
                     .putExtra(Intent.EXTRA_TEXT,log.text),"Поделиться журналом"));break;
             case 17:audit();break;
+            case 18:chooseQueue(false);break;
+            case 19:chooseQueue(true);break;
 
             case 11:dialog.dismiss();a.showBuildTools(project);break;
             case 12:viewer.dismiss();break;
@@ -373,6 +376,18 @@ final class DragonBuildWindow {
         },"DragonDiagnostics").start();
     }
     private volatile boolean stopQueue;
+    private void forgetQueue(boolean bundle){
+        if(!DragonStudio.running.compareAndSet(false,true)){toast("Сборка уже выполняется");return;}
+        try {new DragonResume(a.getFilesDir()).save(java.util.Collections.emptyList(),bundle);}
+        catch(IOException e){toast(e.toString());}
+        finally {DragonStudio.running.set(false);}
+    }
+    private void invalidQueue(boolean bundle){
+        new AlertDialog.Builder(a).setTitle("Повреждена очередь "+(bundle?"AAB":"APK"))
+            .setMessage("Удалить только список заданий? Проекты и результаты сборки сохранятся.")
+            .setPositiveButton("Удалить список",(v,w)->forgetQueue(bundle))
+            .setNegativeButton("Отмена",null).show();
+    }
     private void chooseQueue(boolean bundle){
         if(busy)return;
         try {
@@ -382,10 +397,7 @@ final class DragonBuildWindow {
                   .setMessage(String.join("\n",pending))
                   .setPositiveButton("Продолжить",(v,w)->start(bundle,pending))
                   .setNegativeButton("Отмена",null)
-                  .setNeutralButton("Забыть очередь",(v,w)->{
-                      try {new DragonResume(a.getFilesDir()).save(java.util.Collections.emptyList(),bundle);}
-                      catch(IOException e){toast(e.toString());}
-                  }).show();
+                  .setNeutralButton("Забыть очередь",(v,w)->forgetQueue(bundle)).show();
                 return;
             }
             java.util.List<String> others=new java.util.ArrayList<>();
@@ -402,12 +414,14 @@ final class DragonBuildWindow {
                     try {start(bundle,DragonWorkPolicy.plan(project.getName(),selected));}
                     catch(IllegalArgumentException ex){toast(ex.getMessage());}
                 }).show();
-        } catch(Exception e){toast(e.toString());}
+        } catch(DragonResume.InvalidQueue ex){invalidQueue(bundle);}
+        catch(Exception e){toast(e.toString());}
     }
     private void start(boolean bundle){
         try {
             if(!new DragonResume(a.getFilesDir()).pending(bundle).isEmpty()) {chooseQueue(bundle);return;}
-        } catch(Exception ex){toast(ex.toString());return;}
+        } catch(DragonResume.InvalidQueue ex){invalidQueue(bundle);return;}
+        catch(Exception ex){toast(ex.toString());return;}
         start(bundle,java.util.Collections.singletonList(project.getName()));
     }
     private void start(final boolean bundle,final java.util.List<String> plan){
@@ -422,7 +436,7 @@ final class DragonBuildWindow {
         dialog.setOnKeyListener((v,key,event)->{
             if(key!=KeyEvent.KEYCODE_BACK || !busy) return false;
             if(event.getAction()==KeyEvent.ACTION_UP)
-                new AlertDialog.Builder(a).setMessage("Остановить очередь? Начатая подпись будет завершена.")
+                new AlertDialog.Builder(a).setMessage("Остановить очередь? Начатая подпись завершится. Остальные задания можно будет продолжить.")
                     .setPositiveButton("Остановить",(x,y)->{stopQueue=true;DragonCompilerService.Job current=compiler;if(current!=null)current.cancel();})
                     .setNegativeButton("Продолжить",null).show();
             return true;
@@ -436,9 +450,10 @@ final class DragonBuildWindow {
 
     private File buildOne(File project,boolean bundle,StringBuilder combined,boolean single){
         long began=android.os.SystemClock.elapsedRealtime();
-            StringBuilder report=new StringBuilder();File result=null;
+            StringBuilder report=single && project.equals(this.project)?combined:new StringBuilder();File result=null;
             try{
                 for(int i=0;i<300&&DragonApplication.STATUS_RUNNING.equals(DragonApplication.getToolchainStatus(a));i++){
+                    if(stopQueue)throw new IOException("Очередь остановлена");
                     if(i==0)stage("Подготовка инструментов…");
                     Thread.sleep(200);
                 }
@@ -509,8 +524,8 @@ final class DragonBuildWindow {
             report.append("\nВремя, мс: ").append(android.os.SystemClock.elapsedRealtime()-began).append('\n');
             if(ok)report.append("УСПЕХ: ").append(result.length()).append(" байт\n");
             persist(project,report.toString());
-            if(single && project.equals(this.project))combined.append(report);
-            else combined.append(project.getName()).append(ok?" — готово":" — ошибка, см. журнал проекта").append('\n');
+            if(report!=combined)
+                combined.append(project.getName()).append(ok?" — готово":" — ошибка, см. журнал проекта").append('\n');
             return ok?result:null;
     }
 
@@ -519,31 +534,34 @@ final class DragonBuildWindow {
         File result=null;
         int completed=0;
         DragonResume resume=new DragonResume(a.getFilesDir());
+        boolean storageError=false;
         try {
-            int index=0;
-            for(String name:plan) {
-                if(stopQueue)break;
+            resume.save(plan,bundle);
+            for(int index=0;index<plan.size() && !stopQueue;index++) {
+                String name=plan.get(index);
+                File built=null;
                 try {
-                    try {resume.save(plan.subList(index,plan.size()),bundle);}
-                    catch(IOException e){report.append("Не записана очередь: ").append(e).append('\n');}
-                    stage("Проект "+(++index)+"/"+plan.size()+" · "+name);
+                    stage("Проект "+(index+1)+"/"+plan.size()+" · "+name);
                     File folder=new ProjectManager(a).findProject(name);
-                    File built=buildOne(folder,bundle,report,plan.size()==1);
+                    built=buildOne(folder,bundle,report,plan.size()==1);
                     if(built!=null){completed++;result=built;}
                 } catch(Exception | LinkageError e) {report.append(name).append(" — ").append(e).append('\n');}
+                resume.advance(plan,index,bundle,built!=null,stopQueue);
             }
-            try {resume.save(java.util.Collections.emptyList(),bundle);}
-            catch(IOException e){report.append("Ошибка очистки очереди: ").append(e).append('\n');}
+        } catch(IOException | RuntimeException e) {
+            storageError=true;
+            report.append("Ошибка сохранения очереди. Проверьте список перед повтором. ").append(e).append('\n');
         } finally { DragonStudio.running.set(false); }
-        final boolean ok=completed==plan.size();
-        if(stopQueue)report.append("Очередь остановлена\n");
+        final boolean ok=!storageError && completed==plan.size();
+        final boolean paused=stopQueue && !storageError && !ok;
+        if(paused)report.append("Очередь остановлена. Проверьте оставшиеся задания в очереди.\n");
         final String stats=String.format(Locale.US,"\n%.1f с",(android.os.SystemClock.elapsedRealtime()-startedAt)/1000.0)
                 +(plan.size()>1?" · "+completed+"/"+plan.size():(result==null?"":String.format(Locale.US," · %.2f МиБ",result.length()/1048576d)));
         final DragonLog finished=new DragonLog(report.append(stats).toString(),!ok);
             a.runOnUiThread(new Runnable(){public void run(){
                 if(a.isDestroyed()||a.isFinishing())return;
                 startedAt=0;summary=stats;busy=false;enable(actions,true);actions.setAlpha(1f);dialog.setCancelable(true);
-                phase=ok?"SUCCEEDED":"FAILED";log=finished;
+                phase=ok?"SUCCEEDED":paused?"ОСТАНОВЛЕНО":"FAILED";log=finished;
                 status.setTextColor(ok?-1:DragonLog.RED);update(ok?100:bar.getProgress());refresh();
                 if(viewer!=null&&viewer.isShowing())render();
                 try{a.setRequestedOrientation(priorOrientation);}catch(RuntimeException ignored){}
