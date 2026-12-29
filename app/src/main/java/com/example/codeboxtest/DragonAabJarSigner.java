@@ -90,7 +90,7 @@ public final class DragonAabJarSigner {
             pending = File.createTempFile(".dragon-aab-sign-", ".tmp", folder);
             int signedEntries = signWithKey(absolute, pending, key, cert);
             verifySigned(pending, cert);
-            Files.move(pending.toPath(), output.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            Files.move(pending.toPath(), output.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             pending = null;
             log.append("Подписанных записей: ").append(signedEntries).append('\n');
             log.append("Проверка JAR/CMS: УСПЕХ\n");
@@ -133,21 +133,27 @@ public final class DragonAabJarSigner {
                     throw new IOException("Превышен предел ZIP");
                 }
                 combined += item.getSize();
+                if (item.getSize()==0 && (name.equals("BundleConfig.pb") ||
+                        name.equals("base/manifest/AndroidManifest.xml") ||
+                        name.equals("base/resources.pb") || name.equals("base/dex/classes.dex")))
+                    throw new IOException("Пустой обязательный файл AAB: " + name);
                 if (name.equals("BundleConfig.pb")) config = true;
                 if (name.equals("base/manifest/AndroidManifest.xml")) manifest = true;
                 if (name.equals("base/resources.pb")) resources = true;
                 if (name.equals("base/dex/classes.dex")) dex = true;
                 MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                java.util.zip.CRC32 crc = new java.util.zip.CRC32();
                 long count = 0;
                 try (InputStream in = zip.getInputStream(item)) {
                     int n;
                     while ((n = in.read(buffer)) != -1) {
                         count += n;
                         if (count > item.getSize()) throw new IOException("Размер ZIP изменился");
+                        crc.update(buffer, 0, n);
                         digest.update(buffer, 0, n);
                     }
                 }
-                if (count != item.getSize()) throw new IOException("ZIP повреждён: " + name);
+                if (count != item.getSize() || crc.getValue() != item.getCrc()) throw new IOException("ZIP повреждён: " + name);
                 entries.add(new SourceEntry(name, digest.digest()));
             }
             if (!config || !manifest || !resources || !dex) {
@@ -162,14 +168,14 @@ public final class DragonAabJarSigner {
             writeHeader(mf, "Manifest-Version", "1.0");
             writeHeader(mf, "Created-By", "CodeBox Dragon");
             crlf(mf);
-            List<byte[]> sections = new ArrayList<byte[]>();
+            List<byte[]> sectionHashes = new ArrayList<byte[]>(entries.size());
             for (SourceEntry e : entries) {
                 ByteArrayOutputStream section = new ByteArrayOutputStream();
                 writeHeader(section, "Name", e.name);
                 writeHeader(section, "SHA-256-Digest", java.util.Base64.getEncoder().encodeToString(e.digest));
                 crlf(section);
                 byte[] sectionBytes = section.toByteArray();
-                sections.add(sectionBytes);
+                sectionHashes.add(sha256(sectionBytes));
                 mf.write(sectionBytes);
             }
             byte[] manifestBytes = mf.toByteArray();
@@ -182,7 +188,7 @@ public final class DragonAabJarSigner {
             for (int i = 0; i < entries.size(); i++) {
                 writeHeader(sf, "Name", entries.get(i).name);
                 writeHeader(sf, "SHA-256-Digest",
-                        java.util.Base64.getEncoder().encodeToString(sha256(sections.get(i))));
+                        java.util.Base64.getEncoder().encodeToString(sectionHashes.get(i)));
                 crlf(sf);
             }
             byte[] sfBytes = sf.toByteArray();

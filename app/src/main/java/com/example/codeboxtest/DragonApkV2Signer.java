@@ -54,7 +54,7 @@ public final class DragonApkV2Signer {
             }
             String name = unsignedApk.getName();
             if (!name.endsWith("-unsigned.apk")) throw new IOException("Ожидается *-unsigned.apk");
-            checkApkEntries(unsignedApk);
+            checkApkEntries(unsignedApk, true);
             File signed = new File(directory,
                     name.substring(0, name.length() - "-unsigned.apk".length()) + "-signed.apk");
             if (Files.isSymbolicLink(signed.toPath())) throw new IOException("Символическая ссылка в имени результата");
@@ -68,7 +68,7 @@ public final class DragonApkV2Signer {
             X509Certificate cert=selected.cert;
             temp = File.createTempFile(".dragon-v2-", ".apk", directory);
             signWithKey(unsignedApk, temp, privateKey, cert);
-            Files.move(temp.toPath(), signed.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            Files.move(temp.toPath(), signed.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             temp = null;
             log.append("Проверка подписи v1/v2/v3: УСПЕХ\n");
             log.append("SHA-256 сертификата: ").append(selected.fingerprint).append('\n');
@@ -97,7 +97,7 @@ public final class DragonApkV2Signer {
                 .setV2SigningEnabled(true).setV3SigningEnabled(true)
                 .setV4SigningEnabled(false).setLibraryPageAlignmentBytes(16384)
                 .build().sign();
-        checkApkEntries(destination);
+        checkApkEntries(destination, false);
         ApkVerifier.Result verified = new ApkVerifier.Builder(destination)
                 .setMinCheckedPlatformVersion(21).build().verify();
         if (!verified.isVerified() || !verified.isVerifiedUsingV1Scheme()
@@ -107,36 +107,55 @@ public final class DragonApkV2Signer {
     }
 
     static void verifySigned(File signed) throws Exception {
-        checkApkEntries(signed);
+        checkApkEntries(signed, true);
         ApkVerifier.Result verified = new ApkVerifier.Builder(signed)
                 .setMinCheckedPlatformVersion(24).build().verify();
         if (!verified.isVerified() || !verified.isVerifiedUsingV2Scheme())
             throw new IOException("Ошибка проверки APK: " + verified.getErrors());
     }
 
-    private static void checkApkEntries(File apk) throws IOException {
+    static void checkApkEntries(File apk, boolean checkCrc) throws IOException {
         if (!apk.isFile() || apk.length() < 100 || apk.length() > MAX_APK
                 || Files.isSymbolicLink(apk.toPath())) {
             throw new IOException("Исходный APK отсутствует, повреждён или превышает 350 МБ");
         }
         Set<String> names = new HashSet<String>();
         try (ZipFile zip = new ZipFile(apk)) {
-            if (zip.getEntry("AndroidManifest.xml") == null ||
+            if (zip.getEntry("AndroidManifest.xml") == null || zip.getEntry("AndroidManifest.xml").getSize() <= 0 ||
                     zip.getEntry("classes.dex") == null) {
                 throw new IOException("APK должен содержать AndroidManifest.xml и classes.dex");
             }
             java.util.Enumeration<? extends ZipEntry> entries = zip.entries();
+            byte[] buffer = new byte[32768];
+            java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+            long remaining = 600L * 1024 * 1024;
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
                 String name = entry.getName();
                 if (name == null || !names.add(name) || name.startsWith("/") || name.indexOf('\\') >= 0
-                        || name.indexOf('\0') >= 0 || name.contains(":") || name.contains("../")) {
+                        || name.indexOf('\0') >= 0 || name.contains(":") || name.contains("../") || name.endsWith("/..") || name.equals("..")) {
                     throw new IOException("Некорректный путь APK: " + name);
                 }
+                if (!checkCrc || entry.isDirectory()) continue;
+                long size = entry.getSize();
+                if (size < 0 || size > remaining) throw new IOException("Превышен лимит распаковки APK (600 МиБ)");
+                remaining -= size;
+                crc.reset();
+                try (InputStream stream = zip.getInputStream(entry)) {
+                    int n;
+                    while ((n = stream.read(buffer)) != -1) {
+                        size -= n;
+                        if (size < 0) throw new IOException("Неверный размер APK: " + name);
+                        crc.update(buffer, 0, n);
+                    }
+                }
+                if (size != 0 || crc.getValue() != entry.getCrc())
+                    throw new IOException("Повреждена запись APK: " + name);
             }
             try (InputStream in = zip.getInputStream(zip.getEntry("classes.dex"))) {
                 byte[] magic = new byte[4];
-                if (in.read(magic) != 4 || magic[0] != 'd' || magic[1] != 'e'
+                new java.io.DataInputStream(in).readFully(magic);
+                if (magic[0] != 'd' || magic[1] != 'e'
                         || magic[2] != 'x' || magic[3] != '\n') {
                     throw new IOException("В APK отсутствует корректный classes.dex");
                 }
