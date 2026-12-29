@@ -74,7 +74,7 @@ public final class DragonAabArchiveBuilder {
             File safeFolder = folder.getCanonicalFile();
             if (!safeFolder.isDirectory() || !outputRoot.equals(safeFolder.getParentFile())
                     || Files.isSymbolicLink(folder.toPath())
-                    || !safeFolder.getName().matches("[A-Za-z][A-Za-z0-9_]{0,49}")) {
+                    || !DragonAabModuleBuilder.validOutputName(safeFolder.getName())) {
                 throw new IOException("Модуль должен принадлежать проекту Dragon/build-output");
             }
             if (Files.isSymbolicLink(original.toPath())

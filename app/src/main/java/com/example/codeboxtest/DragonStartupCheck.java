@@ -71,20 +71,24 @@ public final class DragonStartupCheck {
     static void runAsync(final Context context, final boolean repeat) {
         if (context == null) return;
         final Context app = context.getApplicationContext();
-        if (RUNNING.get()) return;
+        if (!RUNNING.compareAndSet(false, true)) return;
         markChecking(app != null ? app : context);
         new Thread(new Runnable() {
-            @Override public void run() { DragonStartupCheck.run(app != null ? app : context, repeat); }
+            @Override public void run() { execute(app != null ? app : context, repeat); }
         }, "dragon-health-manual").start();
     }
 
     /** Performs compilation, packaging, signing and verification in a worker. */
     public static void run(Context context) {
-        run(context, false);
+        if (context != null && RUNNING.compareAndSet(false, true)) execute(context, false);
     }
 
-    private static void run(Context context, boolean repeat) {
-        if (context == null || !RUNNING.compareAndSet(false, true)) return;
+    private static void execute(Context context, boolean repeat) {
+        try { check(context, repeat); }
+        finally { RUNNING.set(false); }
+    }
+
+    private static void check(Context context, boolean repeat) {
         Context app = context.getApplicationContext();
         if (app == null) app = context;
         SharedPreferences storage = prefs(app);
@@ -113,7 +117,8 @@ public final class DragonStartupCheck {
             if (Files.isSymbolicLink(projectsRoot.toPath())) {
                 throw new IOException("Недопустимая ссылка в каталоге проектов");
             }
-            temporaryProject = Files.createTempDirectory(projectsRoot.toPath(), PREFIX).toFile();
+            temporaryProject = Files.createDirectory(projectsRoot.toPath().resolve(
+                    PREFIX + java.util.UUID.randomUUID().toString().replace("-", ""))).toFile();
             prepareFixture(temporaryProject);
 
             log.append("[РЕАЛЬНАЯ КОМПИЛЯЦИЯ ТЕСТА]\n");
@@ -152,14 +157,16 @@ public final class DragonStartupCheck {
             if (certificate == null) throw new IOException("Сертификат подписи не найден");
             log.append("Сертификат SHA-256: ").append(hex(MessageDigest.getInstance("SHA-256")
                     .digest(certificate.getEncoded()))).append('\n');
+            log.append("✓ APK подписан и проверен\n");
+            if (repeat) checkBundle(app, temporaryProject, log);
             log.append("\n=== ИТОГ ===\n");
             log.append("✓ AAPT2 compile + link, включая XML-ресурс\n");
-            log.append("✓ ECJ Java + сгенерированный R.java\n");
+            log.append("✓ ECJ Java, javax.crypto, javax.security, лямбда и R.java\n");
             log.append("✓ D8 CLASS → DEX\n");
             log.append("✓ Упаковка неподписанного APK\n");
             log.append("✓ Android Keystore, подпись APK v1/v2/v3, проверка\n");
             log.append("APK: ГОТОВ (самопроверка пройдена)\n");
-            log.append("AAB в этой проверке не тестируется.\n");
+            log.append(repeat ? "✓ AAB собран, подпись JAR/CMS проверена.\n" : "AAB доступен в ручной проверке.\n");
             log.append("Приложения пользователя в самопроверке не изменялись.\n");
             success = true;
         } catch (Throwable error) {
@@ -190,8 +197,25 @@ public final class DragonStartupCheck {
             storage.edit().putString(KEY_STATE, success ? READY : FAILED)
                     .putString(KEY_LOG, log.toString())
                     .putLong(KEY_DATE, System.currentTimeMillis()).apply();
-            RUNNING.set(false);
         }
+    }
+
+    private static void checkBundle(Context app, File project, StringBuilder log) throws IOException {
+        log.append("\n[СБОРКА И ПОДПИСЬ AAB]\n");
+        long start = android.os.SystemClock.elapsedRealtime();
+        DragonAabModuleBuilder.Result module = DragonAabModuleBuilder.prepare(app, project);
+        log.append(module.details).append('\n');
+        if (!module.success || module.baseModuleZip == null)
+            throw new IOException("Базовый модуль AAB: " + module.stage);
+        DragonAabArchiveBuilder.Result archive = DragonAabArchiveBuilder.assemble(app, module.baseModuleZip);
+        log.append(archive.details).append('\n');
+        if (!archive.success || archive.unsignedBundle == null)
+            throw new IOException("Упаковка AAB: " + archive.stage);
+        DragonAabJarSigner.Result signed = DragonAabJarSigner.sign(app, archive.unsignedBundle);
+        log.append(signed.details).append('\n');
+        if (!signed.success || signed.signedBundle == null || signed.signedBundle.length() == 0)
+            throw new IOException("Подпись или проверка AAB не прошла");
+        log.append("AAB, мс: ").append(android.os.SystemClock.elapsedRealtime()-start).append('\n');
     }
 
     static byte[] dexDigest(File apk) throws Exception {
@@ -208,7 +232,7 @@ public final class DragonStartupCheck {
         }
     }
 
-    private static void prepareFixture(File project) throws IOException {
+    static void prepareFixture(File project) throws IOException {
         File src = new File(project, "app/src/main/java/com/example/dragonhealth");
         File values = new File(project, "app/src/main/res/values");
         if (!src.mkdirs() || !values.mkdirs()) throw new IOException("Не удалось подготовить тестовый проект");
@@ -229,7 +253,10 @@ public final class DragonStartupCheck {
                 + "public class MainActivity extends Activity {\n"
                 + "@Override public void onCreate(Bundle state) {super.onCreate(state);"
                 + "TextView view = new TextView(this);"
+                + "javax.security.auth.x500.X500Principal principal = new javax.security.auth.x500.X500Principal(\"CN=Dragon\");"
+                + "javax.crypto.spec.SecretKeySpec spec = new javax.crypto.spec.SecretKeySpec(new byte[16],\"AES\");"
                 + "view.setText(getString(R.string.health_label));"
+                + "view.setOnClickListener(v -> view.setText(principal.getName()+spec.getAlgorithm()));"
                 + "setContentView(view);}}\n";
         String valuesXml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
                 + "<resources><string name=\"health_label\">Dragon self-test</string></resources>\n";

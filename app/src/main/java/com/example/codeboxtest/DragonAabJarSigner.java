@@ -70,7 +70,7 @@ public final class DragonAabJarSigner {
             File folder = absolute.getParentFile();
             if (folder == null || !folder.getCanonicalFile().getParentFile().equals(outputRoot)
                     || Files.isSymbolicLink(folder.toPath())
-                    || !folder.getName().matches("[A-Za-z][A-Za-z0-9_]{0,49}")
+                    || !DragonAabModuleBuilder.validOutputName(folder.getName())
                     || Files.isSymbolicLink(absolute.toPath())
                     || !absolute.equals(absolute.getCanonicalFile())
                     || !absolute.getName().equals(folder.getName() + "-unsigned.aab")) {

@@ -24,8 +24,14 @@ public final class DragonAabModuleBuilder {
         return new Result(DragonApkBuilder.compileProject(context, project, true));
     }
 
+    // Only internal packaging accepts the hidden probe. Project import and export stay restricted.
+    static boolean validOutputName(String name) {
+        return name.matches("[A-Za-z][A-Za-z0-9_]{0,49}") ||
+               name.matches("[.]dragon-check-[a-f0-9]{32}");
+    }
+
     static File pack(File proto, File dexDir, File out, Map<String,File> libs) throws IOException {
-        if (!out.getName().matches("[A-Za-z][A-Za-z0-9_]{0,49}") ||
+        if (!DragonAabModuleBuilder.validOutputName(out.getName()) ||
                 !out.getCanonicalFile().equals(out.getAbsoluteFile()))
             throw new IOException("Недопустимый путь модуля");
         File target = new File(out, out.getName() + "-base-module.zip");

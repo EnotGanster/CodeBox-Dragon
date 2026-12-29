@@ -194,12 +194,12 @@ public final class DragonSettingsCenter {
         }
         // Keep infrequently used installation controls inside the relevant subpage.
         if (section == DragonSettingsDiagnostics.APK) {
-            TextView buildTest = action("▶ Проверить APK и повторную сборку");
+            TextView buildTest = action("▶ Проверить APK и AAB");
             add(detailActions, buildTest, 8);
             buildTest.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { startFullApkTest(); }
             });
-            TextView testLog = action("Журнал полной самопроверки APK");
+            TextView testLog = action("Журнал самопроверки");
             add(detailActions, testLog, 8);
             testLog.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) { showFullApkTestLog(); }
@@ -240,9 +240,9 @@ public final class DragonSettingsCenter {
         }
         ++requestSerial; // An older quick-check must not overwrite the full-test result.
         DragonStartupCheck.runAsync(activity.getApplicationContext(), true);
-        currentStatus.setText("Выполняется полная самопроверка APK…");
+        currentStatus.setText("Выполняется самопроверка APK и AAB…");
         currentStatus.setTextColor(PURPLE);
-        currentReport.setText("Создаётся временный тестовый проект: AAPT2 → ECJ → D8 → APK → подпись v1/v2/v3. Затем повторяем сборку и сравниваем DEX.\n"
+        currentReport.setText("Создаётся временный тестовый проект: AAPT2 → ECJ → D8 → APK → подпись v1/v2/v3. Затем сравниваем DEX двух сборок, собираем и подписываем AAB.\n"
                 + "Это реальная проверка сборки. Рабочие проекты не изменяются.");
         pollFullApkTest(generation);
     }
@@ -252,7 +252,7 @@ public final class DragonSettingsCenter {
         String value = DragonStartupCheck.report(activity);
         lastReport = value;
         currentReport.setText(value);
-        currentStatus.setText("Журнал полной самопроверки APK");
+        currentStatus.setText("Журнал самопроверки");
         currentStatus.setTextColor(PURPLE);
     }
 
@@ -267,16 +267,16 @@ public final class DragonSettingsCenter {
                 if (DragonStartupCheck.isRunning() || DragonStartupCheck.CHECKING.equals(state)
                         || (DragonStartupCheck.UNKNOWN.equals(state) && checks < 20)) {
                     checks++;
-                    currentStatus.setText("Полная самопроверка APK выполняется…");
+                    currentStatus.setText("Проверка APK и AAB выполняется…");
                     currentStatus.setTextColor(PURPLE);
                     currentReport.postDelayed(this, 1200);
                 } else {
                     showFullApkTestLog();
                     if (DragonStartupCheck.READY.equals(state)) {
-                        currentStatus.setText("✓ Полная самопроверка APK успешна");
+                        currentStatus.setText("✓ Проверка APK и AAB успешна");
                         currentStatus.setTextColor(SUCCESS);
                     } else {
-                        currentStatus.setText("! Полная самопроверка APK: см. журнал");
+                        currentStatus.setText("! Проверка APK и AAB: см. журнал");
                         currentStatus.setTextColor(WARNING);
                     }
                 }
