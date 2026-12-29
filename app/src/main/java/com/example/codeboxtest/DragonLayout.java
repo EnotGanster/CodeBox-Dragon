@@ -1,0 +1,54 @@
+package com.example.codeboxtest;
+
+import java.util.*;
+import java.io.*;
+import java.util.regex.*;
+
+/** A deliberately small lossless XML dialect. Never rewrite foreign markup. */
+final class DragonLayout {
+    static final String[] TYPES={"TextView","Button","EditText","CheckBox","Switch"};
+    static final String[] LABELS={"Текст","Кнопка","Поле ввода","Флажок","Переключатель"};
+    static final class Item {
+        int kind,size;
+        String id,text;
+        Item(int kind,String id,String text,int size){this.kind=kind;this.id=id;this.text=text;this.size=size;}
+    }
+    final List<Item> rows=new ArrayList<>();
+    static DragonLayout starter(){
+        DragonLayout l=new DragonLayout();
+        l.rows.add(new Item(0,"headline","Привет, Dragon!",24));
+        l.rows.add(new Item(1,"action_button","Нажми меня",16));
+        return l;
+    }
+    void check(Item item,Item previous) throws IOException {
+        if(!item.id.matches("[a-z][a-z0-9_]{0,48}") || item.id.matches("class|switch|public|private|if|else|for|new|return|void|static|default|int|boolean|true|false|null|this|super|package|import|do|while|try|catch|final|break|case|continue|throw|throws|extends|synchronized|interface|enum|long|char|byte|short|float|double|instanceof|protected|abstract|assert|const|finally|goto|implements|native|strictfp|transient|volatile"))
+            throw new IOException("ID — строчные латинские буквы, цифры и _. Начните с буквы.");
+        for(Item i:rows)if(i!=previous&&i.id.equals(item.id))throw new IOException("Такой ID уже есть");
+        if(item.kind<0||item.kind>=TYPES.length||item.size<10||item.size>48||item.text.length()>160||item.text.matches("(?s).*\\p{Cntrl}.*"))
+            throw new IOException("Текст до 160 символов, размер от 10 до 48 sp");
+        if(previous==null&&rows.size()>=60)throw new IOException("Максимум 60 элементов");
+    }
+    static String escape(String v){
+        return v.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\\","\\\\").replace("'","\\'").replace("\"","\\&quot;").replace("@","\\@").replace("?","\\?");
+    }
+    String xml(){
+        StringBuilder b=new StringBuilder("<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:layout_width=\"match_parent\" android:layout_height=\"match_parent\"\n    android:orientation=\"vertical\" android:padding=\"16dp\">\n");
+        for(Item i:rows)b.append("    <").append(TYPES[i.kind]).append(" android:id=\"@+id/").append(i.id)
+            .append("\" android:layout_width=\"match_parent\" android:layout_height=\"wrap_content\" android:textSize=\"").append(i.size)
+            .append("sp\" android:").append(i.kind==2?"hint":"text").append("=\"").append(escape(i.text)).append("\" />\n");
+        return b.append("</LinearLayout>\n").toString();
+    }
+    static DragonLayout read(String xml)throws IOException{
+        DragonLayout l=new DragonLayout();
+        if(xml.trim().isEmpty())return l;
+        if(xml.length()>131072)throw new IOException("Слишком большой макет");
+        Matcher m=Pattern.compile("    <(\\w+) android:id=\"@\\+id/(\\w+)\" [^\\n]*?android:textSize=\"([0-9]{1,2})sp\" android:(?:hint|text)=\"([^\"]*)\" />").matcher(xml);
+        while(m.find()){
+            String text=m.group(4).replace("&quot;","\"").replace("&gt;",">").replace("&lt;","<").replace("&amp;","&").replaceAll("\\\\(.)","$1");
+            Item i=new Item(Arrays.asList(TYPES).indexOf(m.group(1)),m.group(2),text,Integer.parseInt(m.group(3)));
+            l.check(i,null);l.rows.add(i);
+        }
+        if(!l.xml().trim().equals(xml.trim()))throw new IOException("Здесь можно открыть макет конструктора Dragon или пустой XML. Исходный текст сохранён.");
+        return l;
+    }
+}

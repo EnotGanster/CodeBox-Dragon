@@ -43,6 +43,28 @@ final class DragonInputs {
         return result;
     }
 
+    // Resolve only direct references to numeric SDK properties, never execute build scripts.
+    static String sdkProperties(File project, File module, String script) throws IOException {
+        Properties values=new Properties();
+        for(File dir:new File[]{project,module}){
+            File file=new File(dir,"gradle.properties");
+            if(!file.exists())continue;
+            if(Files.isSymbolicLink(file.toPath())||!file.isFile()||file.length()>262144)
+                throw new IOException("Проверьте gradle.properties");
+            try(InputStream in=Files.newInputStream(file.toPath())){values.load(in);}
+        }
+        Pattern reference=Pattern.compile("(?m)^([ \\t]*(?:min|target|compile)Sdk(?:Version)?)[ \\t]*(?:=[ \\t]*|[ \\t]+)(?:project[.])?(?:findProperty|property)\\([ \\t]*['\"]([A-Za-z0-9_.-]+)['\"][ \\t]*\\)(?:[.]toString\\(\\))?(?:[.]toInt(?:eger)?\\(\\))?[ \\t]*;?[ \\t]*(?://.*)?$");
+        Matcher match=reference.matcher(script);
+        StringBuffer resolved=new StringBuffer();
+        while(match.find()){
+            String name=match.group(2);
+            String value=values.getProperty(name,"").trim();
+            if(!value.matches("[1-9][0-9]{0,2}"))throw new IOException("Укажите числовой "+name+" в gradle.properties");
+            match.appendReplacement(resolved,Matcher.quoteReplacement(match.group(1)+" = "+value));
+        }
+        return match.appendTail(resolved).toString();
+    }
+
     DragonInputs(File project,File manifest,StringBuilder log) throws Exception {
         File app=new File(project,"app");
         File settings=new File(project,"dragon.properties");
@@ -67,6 +89,7 @@ final class DragonInputs {
             if(!f.isFile()) continue;
             if(Files.isSymbolicLink(f.toPath()) || f.length()>1048576) throw new IOException(name);
             String text=new String(Files.readAllBytes(f.toPath()),"UTF-8").replaceAll("(?s)/\\*.*?\\*/","");
+            text=sdkProperties(project,app,text);
             min=literal(text,"minSdk");
             target=literal(text,"targetSdk");
             compile=literal(text,"compileSdk");

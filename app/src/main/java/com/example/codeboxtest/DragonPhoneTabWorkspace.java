@@ -713,7 +713,7 @@ public final class DragonPhoneTabWorkspace {
         return lower.endsWith(".java") || lower.endsWith(".xml")
                 || lower.endsWith(".txt") || lower.endsWith(".gradle")
                 || lower.endsWith(".properties") || lower.endsWith(".json")
-                || lower.endsWith(".md") || lower.endsWith(".kt")
+                || lower.endsWith(".md") || lower.endsWith(".kt") || lower.endsWith(".kts")
                 || lower.endsWith(".html") || lower.endsWith(".css")
                 || lower.endsWith(".js") || lower.endsWith(".yml")
                 || lower.endsWith(".yaml");

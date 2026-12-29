@@ -242,6 +242,7 @@ public final class DragonMobileCodeEditor {
         status.setTextSize(11);
         status.setTextColor(MUTED);
         status.setPadding(dp(14), dp(8), dp(14), dp(10));
+        if(isJava()||isKotlin())new DragonSuggest(editor,isKotlin(),root);
         root.addView(status, new LinearLayout.LayoutParams(-1, -2));
 
         activityStatus = new TextView(activity);
@@ -269,6 +270,9 @@ public final class DragonMobileCodeEditor {
         int availableWidth = activity.getResources().getDisplayMetrics().widthPixels - dp(14);
         final int toolWidth = Math.max(dp(42), Math.min(dp(57),
                 (availableWidth - dp(5) * 5) / 6));
+        if(isJava()||isKotlin())addTool(tools,"Aa","Дополнить код",toolWidth,v->DragonSuggest.show(editor,isKotlin()));
+        if(isJava())addTool(tools,"●","Точки наблюдения",toolWidth,v->DragonWatch.show(activity,editor,file));
+        if(isXml())addTool(tools,"▦","Макет",toolWidth,v->DragonCanvas.open(activity,editor));
         addTool(tools, "↶", "Отменить", toolWidth, new View.OnClickListener() {
             @Override public void onClick(View v) { undo(); }
         });
@@ -706,7 +710,7 @@ public final class DragonMobileCodeEditor {
         }
         title.setText((dirty ? "● " : "") + file.getName());
         status.setText("Стр. " + row + " · Кол. " + column + "     UTF-8 · "
-                + (isJava() ? "Java" : isXml() ? "XML" : "Текст"));
+                + (isJava() ? "Java" : isKotlin() ? "Kotlin" : isXml() ? "XML" : "Текст"));
         String event = activityKind + " " + activityAt + "   ·   ";
         boolean ok = !dirty && saveFailure == null;
         String saveLabel = ok
@@ -724,7 +728,8 @@ public final class DragonMobileCodeEditor {
         for (ForegroundColorSpan span : previous) text.removeSpan(span);
         if (text.length() > MAX_HIGHLIGHT) return;
         String source = text.toString();
-        if (isJava()) {
+        if (isJava()||isKotlin()) {
+            if(isKotlin())spans(text,source,Pattern.compile("\\b(fun|val|var|override|when|in|object|companion|suspend|data|as|is|internal|sealed|by|lateinit|typealias|open)\\b"),0xFF8D04AF);
             spans(text, source, JAVA_KEYWORDS, 0xFF8D04AF);
             spans(text, source, JAVA_NUMBERS, 0xFF12739A);
             spans(text, source, JAVA_ANNOTATIONS, 0xFF026779);
@@ -769,6 +774,9 @@ public final class DragonMobileCodeEditor {
         popup.setBackgroundDrawable(rounded(0xFFFFFFFF, 20));
         popup.setElevation(dp(10));
         popup.setOutsideTouchable(true);
+        if(isXml())addMenuItem(content,"▦","Макет",popup,v->DragonCanvas.open(activity,editor));
+        if(isJava()||isKotlin())addMenuItem(content,"Aa","Дополнить код",popup,v->DragonSuggest.show(editor,isKotlin()));
+        if(isJava())addMenuItem(content,"●","Точки наблюдения",popup,v->DragonWatch.show(activity,editor,file));
         addMenuItem(content, "⌕", "Поиск", popup, new View.OnClickListener() {
             @Override public void onClick(View v) { askFind(); }
         });
@@ -1028,6 +1036,7 @@ public final class DragonMobileCodeEditor {
         return new SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(new Date());
     }
 
+    private boolean isKotlin(){return file.getName().endsWith(".kt")||file.getName().endsWith(".kts");}
     private boolean isJava() { return file.getName().toLowerCase(Locale.ROOT).endsWith(".java"); }
     private boolean isXml() { return file.getName().toLowerCase(Locale.ROOT).endsWith(".xml"); }
 

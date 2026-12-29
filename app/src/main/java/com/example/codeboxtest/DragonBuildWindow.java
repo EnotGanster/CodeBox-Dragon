@@ -441,6 +441,14 @@ final class DragonBuildWindow {
         catch(Exception e){toast(e.toString());}
     }
     private void start(boolean bundle){
+        if(new File(project,".dragon-kotlin").isFile()){
+            new AlertDialog.Builder(a).setTitle("Kotlin · Gradle")
+                .setMessage("Локальный компилятор поддерживает Java. Для Kotlin экспортируйте ZIP и откройте его в Android Studio или загрузите содержимое в GitHub. Сборка в Actions использует только файлы на сервере.")
+                .setNegativeButton("Отмена",null)
+                .setNeutralButton("Экспорт ZIP",(d,i)->a.studio.save(project))
+                .setPositiveButton("GitHub",(d,i)->new DragonRemotePanel(a.studio).open(project.getName(),bundle)).show();
+            return;
+        }
         try {
             if(!new DragonResume(a.getFilesDir()).pending(bundle).isEmpty()) {chooseQueue(bundle);return;}
         } catch(DragonResume.InvalidQueue ex){invalidQueue(bundle);return;}

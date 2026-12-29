@@ -118,6 +118,16 @@ public final class DragonTabletCodeEditor extends LinearLayout {
         editParams.leftMargin = dp(10);
         editParams.rightMargin = dp(10);
         addView(editor, editParams);
+        action(toolbar, "✦", "Макет или инструменты кода",v->{
+            if(active==null)return;
+            File f=active.file;
+            if(f.getName().endsWith(".xml"))DragonCanvas.open(activity,editor);
+            else if(f.getName().endsWith(".java"))new android.app.AlertDialog.Builder(activity)
+                .setItems(new String[]{"Дополнить код","Точки наблюдения"},(d,i)->{
+                    if(i==0)DragonSuggest.show(editor,false);else DragonWatch.show(activity,editor,f);
+                }).show();
+            else DragonSuggest.show(editor,true);
+        });
         editor.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int c, int after) { }
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
@@ -384,7 +394,7 @@ public final class DragonTabletCodeEditor extends LinearLayout {
         String name = f.getName().toLowerCase(java.util.Locale.ROOT);
         return name.endsWith(".java") || name.endsWith(".xml") || name.endsWith(".txt")
                 || name.endsWith(".gradle") || name.endsWith(".json") || name.endsWith(".md")
-                || name.endsWith(".properties") || name.endsWith(".kt") || name.endsWith(".yml")
+                || name.endsWith(".properties") || name.endsWith(".kt") || name.endsWith(".kts") || name.endsWith(".yml")
                 || name.endsWith(".yaml") || name.endsWith(".gitignore") || name.equals("gradlew")
                 || name.equals("proguard-rules.pro");
     }

@@ -108,6 +108,11 @@ public final class DragonApkBuilder {
             if (!manifest.isFile() || Files.isSymbolicLink(manifest.toPath())) {
                 throw new IOException("Отсутствует безопасный app/src/main/AndroidManifest.xml");
             }
+            List<File> kotlin=new ArrayList<>();
+            if(src.isDirectory()) findFiles(src,kotlin,".kt",0,MAX_JAVA_SOURCES);
+            File ktDir=new File(safeProject,"app/src/main/kotlin");
+            if(ktDir.exists()) findFiles(ktDir,kotlin,".kt",0,MAX_JAVA_SOURCES);
+            if(!kotlin.isEmpty()) throw new IOException("Kotlin собирается через Gradle. На главном экране откройте GitHub → Ветки и сборка → assembleDebug для загруженного репозитория. Файл "+kotlin.get(0).getName());
             if (!src.isDirectory() || Files.isSymbolicLink(src.toPath())) {
                 throw new IOException("Отсутствует каталог app/src/main/java");
             }
@@ -119,11 +124,6 @@ public final class DragonApkBuilder {
             if (res.exists()) requirePathInsideProject(safeProject, res);
             DragonInputs inputs = new DragonInputs(safeProject,manifest,log);
             new DragonDependencies(safeProject,app.getFilesDir()).attach(inputs,log);
-            List<File> kotlin=new ArrayList<>();
-            findFiles(src,kotlin,".kt",0,MAX_JAVA_SOURCES);
-            File ktDir=new File(safeProject,"app/src/main/kotlin");
-            if(ktDir.exists()) findFiles(ktDir,kotlin,".kt",0,MAX_JAVA_SOURCES);
-            if(!kotlin.isEmpty()) throw new IOException("Найден Kotlin, требуется компилятор Kotlin: "+kotlin.get(0).getName());
             File tools = new File(app.getFilesDir(), "build-tools");
             File aapt2 = DragonNativeAapt2Probe.requireExecutable(app);
             log.append("Путь AAPT2: ").append(aapt2).append("\n");

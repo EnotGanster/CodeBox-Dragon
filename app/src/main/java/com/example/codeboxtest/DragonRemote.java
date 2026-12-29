@@ -28,6 +28,7 @@ final class DragonRemote {
         return value;
     }
     static String source(String path)throws IOException {
+        if(path.equals(".github/workflows/dragon-build.yml"))return path;
         if(!path.matches("([A-Za-z0-9_-]+/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*[.](java|kt|kts|xml|gradle|md|pro)") ||
             path.contains("..") || path.length()>400)throw new IOException("Укажите путь исходного файла относительно корня проекта");
         return path;
@@ -107,7 +108,7 @@ final class DragonRemote {
         return "Коммит "+new JSONObject(response).getJSONObject("commit").getString("sha");
     }
     String run(String module,String task)throws Exception{
-        if(!task.matches("assembleDebug|assembleRelease|bundleDebug|bundleRelease"))throw new IOException("Задача Gradle");
+        if(!task.matches("assembleDebug|assembleRelease|bundleDebug|bundleRelease|testDebugUnitTest|lintDebug|compileDebugKotlin|dependencies"))throw new IOException("Задача Gradle");
         JSONObject inputs=new JSONObject().put("module",module(module)).put("task",task);
         api("/actions/workflows/dragon-build.yml/dispatches","POST",new JSONObject().put("ref",branch).put("inputs",inputs),false);
         return "GitHub принял запрос. Проверьте статус в разделе запусков.";

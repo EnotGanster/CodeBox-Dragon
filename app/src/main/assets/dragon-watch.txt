@@ -1,0 +1,34 @@
+final class DragonWatch_TEMPLATE {
+    private static volatile boolean muted;
+    static void hit(final android.app.Activity host, String vars) {
+        if(muted || host.isFinishing() || host.isDestroyed())return;
+        final Thread thread=Thread.currentThread();
+        final boolean main=android.os.Looper.myLooper()==android.os.Looper.getMainLooper();
+        final java.util.concurrent.CountDownLatch gate=new java.util.concurrent.CountDownLatch(1);
+        StringBuilder s=new StringBuilder(thread.getName()).append("\n").append(vars).append("\n\n");
+        StackTraceElement[] stack=thread.getStackTrace();
+        for(int i=0;i<stack.length&&i<16;i++)s.append(stack[i]).append("\n");
+        final String snapshot=s.toString();
+        final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+        final Runnable display=new Runnable(){
+            public void run(){
+                if(muted||host.isFinishing()||host.isDestroyed()||gate.getCount()==0){gate.countDown();return;}
+                try {
+                    final android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(host)
+                        .setTitle(main?"Снимок · UI работает":"Пауза · до 60 с")
+                        .setMessage(snapshot)
+                        .setPositiveButton("Дальше",null)
+                        .setNegativeButton("Отключить точки",(d,w)->muted=true)
+                        .create();
+                    dialog.setOnDismissListener(d->gate.countDown());
+                    dialog.show();
+                    handler.postDelayed(()->{if(dialog.isShowing())dialog.dismiss();},60000);
+                } catch(RuntimeException e){gate.countDown();}
+            }
+        };
+        if(!handler.post(display)||main)return;
+        try{gate.await(60,java.util.concurrent.TimeUnit.SECONDS);}
+        catch(InterruptedException e){thread.interrupt();}
+        finally{gate.countDown();}
+    }
+}

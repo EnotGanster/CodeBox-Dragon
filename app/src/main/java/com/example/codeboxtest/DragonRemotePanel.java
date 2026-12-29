@@ -70,7 +70,8 @@ final class DragonRemotePanel {
                 ()->work(()->r.commit(file,data,msg,sha),this::showText));
         },Runnable::run);
     }
-    void open(){
+    void open(){open(null,false);}
+    void open(String nameHint,boolean bundle){
         repo=field("owner/repo");branch=field("Ветка");branch.setText("main");
         token=field("Токен для закрытых и записи");token.setInputType(129);token.setImportantForAutofill(8);
         action("Список веток",()->use(r->work(r::branches,this::showText)));
@@ -88,12 +89,14 @@ final class DragonRemotePanel {
         }));
         path=field("Путь, например app/build.gradle");message=field("Сообщение коммита");
         action("Просмотреть и отправить файл",()->use(this::preview));
-        label("GitHub Actions · Gradle");
+        label("GitHub Actions · Gradle\nСначала загрузите файлы проекта и .github/workflows/dragon-build.yml в репозиторий. Задача использует выбранную ветку.");
         module=field("Модуль");module.setText("app");
         task=new Spinner(a);task.setAdapter(new ArrayAdapter<String>(a,android.R.layout.simple_spinner_dropdown_item,
-            new String[]{"assembleDebug","assembleRelease","bundleDebug","bundleRelease"}));
+            new String[]{"assembleDebug","assembleRelease","bundleDebug","bundleRelease","testDebugUnitTest","lintDebug","compileDebugKotlin","dependencies"}));
+        if(nameHint!=null)project.setText(nameHint);
+        if(bundle)task.setSelection(2);
         form.addView(task,-1,studio.d(52));
-        action("Запустить APK / AAB",()->use(r->{
+        action("Запустить задачу Gradle",()->use(r->{
             String m=value(module),t=task.getSelectedItem().toString();
             confirm("Запустить GitHub Actions?",r.repo+" · "+r.branch+"\n:"+m+":"+t+
                 "\nБудет выполнен код из GitHub. Локальные изменения не отправляются. Используйте доверенную ветку. Могут расходоваться минуты Actions.",

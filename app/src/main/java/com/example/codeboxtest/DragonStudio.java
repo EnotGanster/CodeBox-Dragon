@@ -103,6 +103,7 @@ final class DragonStudio {
         LinearLayout actions=pair("＋  Создать",v->a.onCreateProject(),"⤓  Импорт ZIP",v->pickNew(),54);
         actions.getChildAt(2).setOnLongClickListener(v->{pickGitHub();return true;});
         pad(actions,0,14);list.addView(actions);
+        list.addView(button("+  Проект с макетом · Java / Kotlin",L,v->DragonStarter.choose(a,manager)),-1,d(50));
         list.addView(button("GitHub  ·  Ветки и сборка",L,v->new DragonRemotePanel(this).open()),-1,d(48));
         list.addView(button("Обновить инструменты из APK",W,v->refreshTools()),-1,d(46));
         TextView title=text("Недавние",22,T,true);pad(title,6,6);list.addView(title);
