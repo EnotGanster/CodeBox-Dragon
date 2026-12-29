@@ -376,16 +376,24 @@ final class DragonBuildWindow {
         },"DragonDiagnostics").start();
     }
     private volatile boolean stopQueue;
-    private void forgetQueue(boolean bundle){
+    private void forgetQueue(boolean bundle,java.util.List<String> expected){
         if(!DragonStudio.running.compareAndSet(false,true)){toast("Сборка уже выполняется");return;}
-        try {new DragonResume(a.getFilesDir()).save(java.util.Collections.emptyList(),bundle);}
-        catch(IOException e){toast(e.toString());}
+        try {
+            DragonResume queue=new DragonResume(a.getFilesDir());
+            try {
+                if(!queue.pending(bundle).equals(expected)){
+                    toast("Список изменился. Откройте очередь заново.");return;
+                }
+            } catch(DragonResume.InvalidQueue e){if(expected!=null)throw e;}
+            queue.save(java.util.Collections.emptyList(),bundle);
+            toast("Список заданий очищен");
+        } catch(IOException e){toast(e.toString());}
         finally {DragonStudio.running.set(false);}
     }
     private void invalidQueue(boolean bundle){
         new AlertDialog.Builder(a).setTitle("Повреждена очередь "+(bundle?"AAB":"APK"))
             .setMessage("Удалить только список заданий? Проекты и результаты сборки сохранятся.")
-            .setPositiveButton("Удалить список",(v,w)->forgetQueue(bundle))
+            .setPositiveButton("Удалить список",(v,w)->forgetQueue(bundle,null))
             .setNegativeButton("Отмена",null).show();
     }
     private void chooseQueue(boolean bundle){
@@ -393,11 +401,26 @@ final class DragonBuildWindow {
         try {
             java.util.List<String> pending=new DragonResume(a.getFilesDir()).pending(bundle);
             if(!pending.isEmpty()&&!DragonStudio.running.get()) {
-                new AlertDialog.Builder(a).setTitle("Незавершённые проекты · "+(bundle?"AAB":"APK"))
-                  .setMessage(String.join("\n",pending))
-                  .setPositiveButton("Продолжить",(v,w)->start(bundle,pending,pending))
+                boolean[] checked=new boolean[pending.size()];
+                java.util.Arrays.fill(checked,true);
+                AlertDialog picker=new AlertDialog.Builder(a)
+                  .setTitle((bundle?"AAB":"APK")+" · Выберите проекты")
+                  .setMultiChoiceItems(pending.toArray(new String[0]),checked,
+                      (v,i,on)->checked[i]=on)
+                  .setPositiveButton("Продолжить",null)
                   .setNegativeButton("Отмена",null)
-                  .setNeutralButton("Забыть очередь",(v,w)->forgetQueue(bundle)).show();
+                  .setNeutralButton("Очистить",(v,w)->new AlertDialog.Builder(a)
+                      .setMessage("Очистить весь список заданий? Проекты и файлы останутся.")
+                      .setPositiveButton("Очистить",(x,y)->forgetQueue(bundle,pending))
+                      .setNegativeButton("Отмена",null).show()).create();
+                picker.show();
+                picker.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->{
+                    java.util.List<String> selected=new java.util.ArrayList<>();
+                    for(int i=0;i<checked.length;i++)if(checked[i])selected.add(pending.get(i));
+                    if(selected.isEmpty()){toast("Выберите хотя бы один проект");return;}
+                    picker.dismiss();
+                    start(bundle,selected,pending);
+                });
                 return;
             }
             java.util.List<String> others=new java.util.ArrayList<>();
@@ -561,6 +584,8 @@ final class DragonBuildWindow {
         if(paused)report.append("Очередь остановлена. Проверьте оставшиеся задания в очереди.\n");
         if(!paused && !ok && !storageError && (plan.size()>1 || !expected.isEmpty()))
             report.append("Проекты с ошибками остались в очереди. Исправьте ошибки и нажмите «Продолжить».\n");
+        if(!storageError && expected.size()>plan.size())
+            report.append("Оставлено на потом: ").append(expected.size()-plan.size()).append('\n');
         final String stats=String.format(Locale.US,"\n%.1f с",(android.os.SystemClock.elapsedRealtime()-startedAt)/1000.0)
                 +(plan.size()>1?" · "+completed+"/"+plan.size():(result==null?"":String.format(Locale.US," · %.2f МиБ",result.length()/1048576d)));
         final DragonLog finished=new DragonLog(report.append(stats).toString(),!ok);
