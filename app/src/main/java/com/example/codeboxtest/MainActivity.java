@@ -91,6 +91,12 @@ public class MainActivity extends Activity
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         studio=new DragonStudio(this);
+        if(DragonApplication.launch!=null&&DragonApplication.launch.isSafeMode()){
+            manager=new ProjectManager(this);
+            DragonCenter.safe(this,DragonApplication.launch);
+            return;
+        }
+        getWindow().getDecorView().post(()->((DragonApplication)getApplication()).frameReady());
         if(state!=null)studio.pending=state.getString("studio_file");
         manager = new ProjectManager(this);
         zipImportManager = new ZipImportManager(this);
@@ -136,6 +142,7 @@ public class MainActivity extends Activity
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
+        if(DragonApplication.launch!=null&&DragonApplication.launch.isSafeMode()){super.onSaveInstanceState(state);return;}
         state.putInt("dashboard",dashboard);
         state.putBoolean("showing_projects", showingProjects);
         state.putBoolean("showing_build_tools", showingBuildTools);
@@ -174,6 +181,9 @@ public class MainActivity extends Activity
     void resumeSource(File project, File file){
         try{openMobileEditor(project,file,"",null,0);}
         catch(Exception e){showError("Не удалось открыть файл",e);}
+    }
+    boolean dashboardVisible(){
+        return dashboard==0&&!showingSettings&&!showingLibrary&&!showingProjects&&!showingBuildTools&&mobileEditor==null;
     }
     void homePage(int page) {
         dashboard=page;
@@ -1381,16 +1391,17 @@ public class MainActivity extends Activity
 
     private void askDeleteProject(final File project) {
         new AlertDialog.Builder(this)
-                .setTitle("Удалить проект?")
+                .setTitle("В корзину?")
                 .setMessage("«" + project.getName()
-                        + "» и все его файлы будут удалены без возможности восстановления.")
+                        + "» можно будет вернуть из раздела «Мои проекты».")
                 .setNegativeButton("Отмена", null)
                 .setPositiveButton("Удалить", new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface dialog, int which) {
                         try {
-                            manager.deleteProject(project);
+                            if(!DragonStudio.running.compareAndSet(false,true)){DragonCenter.busy(MainActivity.this);return;}
+                            try{DragonStore.move(getFilesDir(),project,false);}finally{DragonStudio.running.set(false);}
                             refreshProjects();
-                            Toast.makeText(MainActivity.this, "Проект удалён",
+                            Toast.makeText(MainActivity.this, "Проект перемещён в корзину",
                                     Toast.LENGTH_SHORT).show();
                         } catch (Exception e) { showError("Ошибка удаления", e); }
                     }
@@ -1401,5 +1412,16 @@ public class MainActivity extends Activity
         new AlertDialog.Builder(this).setTitle(title)
                 .setMessage(error.getMessage() == null ? error.toString() : error.getMessage())
                 .setPositiveButton("OK", null).show();
+    }
+
+    @Override public boolean dispatchKeyShortcutEvent(android.view.KeyEvent e){
+        if(mobileEditor!=null && e.isCtrlPressed() && DragonTabletLayout.isTabletWindow(this)){
+            if(e.getKeyCode()==android.view.KeyEvent.KEYCODE_S){mobileEditor.ready();return true;}
+            if(e.getKeyCode()==android.view.KeyEvent.KEYCODE_B){
+                if(mobileEditor.ready())try{studio.openBuild(manager.findProject(explorerProjectName),mobileEditor,false);}
+                catch(Exception ex){studio.error(ex);}return true;
+            }
+        }
+        return super.dispatchKeyShortcutEvent(e);
     }
 }

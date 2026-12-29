@@ -17,20 +17,28 @@ final class DragonHome {
     private final ProjectManager manager;
     private final LinearLayout list;
     private final ScrollView scroll;
-    private static final int MUTED=0xff675e76;
+    private final TabletStudio tablet;
+    private int MUTED=0xff675e76;
+    private int W=DragonStudio.W,T=DragonStudio.T,V=DragonStudio.V,B=DragonStudio.B,L=DragonStudio.L;
     private static final int PROJECTS=1,CREATE=2,BUILDS=3,LOGS=4,SELECT=5;
     private static final String[] titles={"Главная","Мои проекты","Создать и импорт","Готовые сборки","Журнал сборок","Выберите проект"};
     DragonHome(DragonStudio studio,ProjectManager projects){
         s=studio;a=s.a;manager=projects;
+        tablet=DragonTabletLayout.isTabletWindow(a)?new TabletStudio(s,false):null;
+        if(tablet!=null){MUTED=tablet.muted;W=tablet.panel;T=tablet.fg;V=tablet.accent;B=tablet.bg;L=tablet.tint;}
         scroll=new ScrollView(a);list=s.box(true);s.pad(list,12,5);
-        scroll.addView(list);scroll.setVerticalScrollBarEnabled(false);
+        scroll.addView(list);
+        scroll.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            int inset=Math.max(d(12),(r-l-d(tablet==null?560:850))/2);
+            if(list.getPaddingLeft()!=inset)list.setPadding(inset,d(5),inset,d(10));
+        });scroll.setVerticalScrollBarEnabled(false);
     }
     private int d(int x){return s.d(x);}
     private void go(int screen){a.homePage(screen);}
     private void gap(LinearLayout parent,int x){parent.addView(new View(a),d(x),d(x));}
     private void card(View v,int color,int radius){
         GradientDrawable shape=s.bg(color,radius);
-        if(color==W)shape.setStroke(1,0xffe8e1f1);
+        if(color==W)shape.setStroke(1,tablet==null?0xffe8e1f1:tablet.edge);
         v.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x267534ca),shape,null));
         if(color==W)v.setElevation(d(1));
     }
@@ -44,10 +52,10 @@ final class DragonHome {
     private void note(String text){
         TextView v=s.text(text,15,MUTED,false);v.setSingleLine(false);s.pad(v,5,12);list.addView(v,-1,-2);
     }
-    private static int ink(int level){
-        return level==OK?0xff127745:level==WARN?0xffbd5600:level==ERROR?0xffc32338:V;
+    private int ink(int level){
+        return level==OK?0xff10663e:level==WARN?0xff944400:level==ERROR?0xffac1931:V;
     }
-    private final class Glyph extends View {
+    final class Glyph extends View {
         int kind,color;
         final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
         Glyph(int k,int c){super(a);kind=k;color=c;setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);}
@@ -73,6 +81,8 @@ final class DragonHome {
                 case 7:lines(c,2,11,12,2,22,11,22,21,15,21,15,15,9,15,9,21,2,21,2,11);break;
                 case 8:lines(c,7,7,2,12,7,17);lines(c,17,7,22,12,17,17);lines(c,14,4,10,20);break;
                 case 9:lines(c,12,2,12,16);lines(c,6,10,12,16,18,10);lines(c,2,16,2,21,22,21,22,16);break;
+                case 11:lines(c,5,3,21,12,5,21,5,3);break;
+                case 12:c.drawCircle(12,12,10,pen);c.drawArc(5,5,19,19,90,180,true,pen);break;
                 case 10:c.drawCircle(6,5,3,pen);c.drawCircle(6,19,3,pen);c.drawCircle(18,5,3,pen);lines(c,6,8,6,16);lines(c,18,8,18,11,6,15);break;
                 default:c.drawArc(2,2,22,22,30,275,false,pen);
             }
@@ -104,11 +114,16 @@ final class DragonHome {
         if(section==0)home();
         else{
             LinearLayout head=s.box(false);
-            TextView back=s.button("←",B,v->go(0));back.setContentDescription("На главную");
+            TextView back=s.button("←",B,v->go(0));back.setTextColor(T);back.setContentDescription("На главную");
             head.addView(back,d(46),d(48));head.addView(label(titles[section],22,T,true),s.flex(56));list.addView(head);
             if(section==CREATE)create();
             else if(section==PROJECTS)projects();
             else outputs(section);
+        }
+        if(tablet!=null){
+            LinearLayout shell=tablet.box(false,B,0);shell.addView(tablet.rail(this,section),d(64),-1);
+            shell.addView(root,new LinearLayout.LayoutParams(0,-1,1));
+            s.enter(list);return shell;
         }
         LinearLayout nav=s.box(false);nav.setBackgroundColor(W);s.pad(nav,5,4);
         String[] tabs={"Главная","Библиотека","Настройки"};
@@ -127,14 +142,18 @@ final class DragonHome {
         LinearLayout header=s.box(false);
         header.addView(s.pic(36,62,77,94),d(40),d(46));gap(header,6);
         header.addView(label("CodeBox Dragon",22,T,true),s.flex(54));
-        TextView version=s.text("1.6",14,V,true);version.setGravity(Gravity.CENTER);version.setBackground(s.bg(L,10));
-        header.addView(version,d(42),d(30));list.addView(header);
+        TextView version=s.text("2.0 RC",13,V,true);version.setGravity(Gravity.CENTER);version.setBackground(s.bg(L,10));
+        header.addView(version,d(52),d(30));list.addView(header);
         ImageView hero=new ImageView(a);hero.setScaleType(ImageView.ScaleType.CENTER_CROP);
         hero.setBackground(s.bg(L,18));hero.setClipToOutline(true);hero.setContentDescription("Мои проекты");
         hero.setOnClickListener(v->go(PROJECTS));
-        int width=Math.min(d(600),a.getResources().getDisplayMetrics().widthPixels-d(24));
-        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(width,width*5/8);
+        int width=Math.min(d(560),a.getResources().getDisplayMetrics().widthPixels-d(24));
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,width*5/8);
         size.gravity=Gravity.CENTER_HORIZONTAL;list.addView(hero,size);
+        hero.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            int height=(r-l)*5/8;
+            if(height>0 && size.height!=height){size.height=height;v.post(v::requestLayout);}
+        });
         Bitmap cached=s.banner;
         if(cached!=null)hero.setImageBitmap(cached);
         else new Thread(()->{
@@ -144,29 +163,60 @@ final class DragonHome {
                 a.runOnUiThread(()->{if(!a.isDestroyed()){s.banner=b;hero.setImageBitmap(b);}});
             }catch(IOException ignored){}
         },"DragonArtwork").start();
-        gap(list,10);LinearLayout actions=s.box(false);
-        actions.addView(tile("Мои проекты",3,V,W,()->go(PROJECTS)),s.flex(84));gap(actions,8);
-        actions.addView(tile("Создать\nи импорт",4,L,0xff430978,()->go(CREATE)),s.flex(84));list.addView(actions);
+        gap(list,9);
+        healthCard();
+        gap(list,9);
+        LinearLayout actions=s.box(false);
+        actions.addView(tile("Мои проекты",3,V,W,()->go(PROJECTS)),s.flex(78));gap(actions,8);
+        actions.addView(tile("Создать\nи импорт",4,L,0xff430978,()->go(CREATE)),s.flex(78));list.addView(actions);
         resumeCard();
         heading("Быстрый доступ");
         LinearLayout quick=s.box(false);
-        quick.addView(tile("Сборки",5,W,T,()->go(BUILDS)),s.flex(86));gap(quick,6);
-        quick.addView(tile("Журнал",6,W,T,()->go(LOGS)),s.flex(86));gap(quick,6);
-        LinearLayout health=tile("Самодиагностика",WAIT,W,T,this::diagnostics);
-        TextView subtitle=label("Проверяем…",12,V,false);subtitle.setGravity(Gravity.CENTER);health.addView(subtitle,-1,d(18));
-        Glyph icon=(Glyph)health.getChildAt(0);
+        quick.addView(shortcut("Сборки",5,BUILDS),s.flex(56));gap(quick,8);
+        quick.addView(shortcut("Журнал",6,LOGS),s.flex(56));list.addView(quick);gap(list,10);
+    }
+    private View shortcut(String title,int kind,int section){
+        LinearLayout item=s.box(false);card(item,W,14);s.pad(item,10,0);
+        item.addView(new Glyph(kind,V),d(25),d(25));gap(item,8);
+        item.addView(label(title,15,T,true),s.flex(36));
+        item.setOnClickListener(v->go(section));return item;
+    }
+    private void healthCard(){
+        LinearLayout health=s.box(false);s.pad(health,12,9);
+        FrameLayout badge=new FrameLayout(a);
+        Glyph icon=new Glyph(WAIT,V);
+        ProgressBar busy=new ProgressBar(a,null,android.R.attr.progressBarStyleSmall);
+        busy.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(V));
+        for(View child:new View[]{icon,busy})
+            badge.addView(child,new FrameLayout.LayoutParams(d(26),d(26),Gravity.CENTER));
+        health.addView(badge,d(40),d(40));gap(health,10);
+        LinearLayout words=s.box(true);
+        TextView title=s.text("Самодиагностика",16,T,true);
+        TextView status=s.text("",14,V,false);
+        title.setSingleLine(false);status.setSingleLine(false);
+        words.addView(title);words.addView(status);
+        health.addView(words,new LinearLayout.LayoutParams(0,-2,1));
+        health.addView(s.text("›",25,MUTED,false),d(15),d(36));
+        health.setOnClickListener(v->diagnostics());
+        health.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        list.addView(health,-1,-2);
         DragonSelfCheck.bind(health,()->{
             DragonStatus state=DragonSelfCheck.result;
-            icon.kind=state.level;icon.color=ink(state.level);icon.invalidate();
-            icon.animate().cancel();icon.setRotation(0);
-            subtitle.setText(state.heading);subtitle.setTextColor(icon.color);
-            health.setContentDescription("Самодиагностика. "+state.heading);
+            int color=ink(state.level);
+            card(health,state.level==OK?0xffe6f7ef:state.level==WARN?0xfffff1da:
+                state.level==ERROR?0xffffe9eb:L,16);
+            badge.setBackground(s.bg(W,20));
+            busy.setVisibility(state.level==WAIT?View.VISIBLE:View.GONE);
+            icon.setVisibility(state.level==WAIT?View.GONE:View.VISIBLE);
+            icon.kind=state.level;icon.color=color;icon.invalidate();
+            String summary=state.heading;
+            if(state.level!=WAIT)summary+="  ·  "+android.text.format.DateFormat.format("HH:mm",state.time);
+            status.setText(summary);status.setTextColor(color);
+            health.setContentDescription("Самодиагностика. "+summary+". Открыть отчёт");
         });
-        LinearLayout.LayoutParams wide=s.flex(86);wide.weight=1.65f;
-        quick.addView(health,wide);list.addView(quick);gap(list,10);
     }
-    private void diagnostics(){
-        LinearLayout body=s.box(true);s.pad(body,16,8);
+    void diagnostics(){
+        LinearLayout body=s.box(true);s.pad(body,16,8);if(tablet!=null)body.setBackgroundColor(B);
         ScrollView sc=new ScrollView(a);sc.addView(body);
         AlertDialog dialog=new AlertDialog.Builder(a).setTitle("Самодиагностика").setView(sc)
             .setPositiveButton("Закрыть",null).setNegativeButton("Повторить",null)
@@ -176,17 +226,20 @@ final class DragonHome {
             DragonSelfCheck.bind(body,()->{
                 DragonStatus state=DragonSelfCheck.result;body.removeAllViews();
                 dialog.getButton(-2).setEnabled(state.level!=WAIT);
-                TextView status=s.text(state.heading,18,ink(state.level),true);
+                TextView status=s.text(state.heading,18,tablet==null?ink(state.level):tablet.ink(state.level),true);
                 body.addView(status);
                 if(state.level==WAIT){body.addView(new ProgressBar(a));return;}
                 body.addView(s.text("Инструменты · "+android.text.format.DateFormat.format("HH:mm:ss",state.time),13,MUTED,false));
                 for(Check item:state.items){
-                    LinearLayout line=s.box(false);s.pad(line,0,7);
-                    line.addView(new Glyph(item.level,ink(item.level)),d(29),d(29));gap(line,7);
+                    LinearLayout line=s.box(false);s.pad(line,10,9);line.setBackground(s.bg(tablet!=null&&tablet.dark?W:item.level==ERROR?0xffffe9eb:item.level==WARN?0xfffff1da:B,12));
+                    line.addView(new Glyph(item.level,tablet==null?ink(item.level):tablet.ink(item.level)),d(29),d(29));gap(line,7);
                     LinearLayout detail=s.box(true);
-                    TextView t=s.text(item.name,15,ink(item.level),true);t.setSingleLine(false);detail.addView(t);
+                    TextView t=s.text(item.name,15,tablet==null?ink(item.level):tablet.ink(item.level),true);t.setSingleLine(false);detail.addView(t);
                     TextView desc=s.text(item.detail,13,MUTED,false);desc.setSingleLine(false);detail.addView(desc);
-                    line.addView(detail,new LinearLayout.LayoutParams(0,-2,1));body.addView(line);
+                    line.addView(detail,new LinearLayout.LayoutParams(0,-2,1));gap(body,7);body.addView(line);
+                }
+                if(state.level!=OK){
+                    body.addView(s.button("Исправить автоматически",DragonStudio.L,v->{dialog.dismiss();DragonCenter.repair(a);}),-1,d(52));
                 }
                 sc.scrollTo(0,0);
             });
@@ -220,11 +273,12 @@ final class DragonHome {
     }
     private boolean star(File f){return s.recent.getBoolean("star:"+f.getName(),false);}
     private void projects(){
+        row(list,"Корзина","Вернуть проект",3,()->DragonCenter.trash(a));
         EditText input=new EditText(a);input.setSingleLine();input.setHint("Поиск проектов");
         input.setTextColor(T);input.setHintTextColor(MUTED);input.setBackground(s.bg(L,15));s.pad(input,13,0);
         list.addView(input,-1,d(48));gap(list,9);
         LinearLayout order=s.box(false);TextView sort=s.button("",W,null),direction=s.button("",L,null);
-        order.addView(sort,s.flex(46));gap(order,6);order.addView(direction,d(52),d(46));list.addView(order);gap(list,9);
+        sort.setTextColor(T);direction.setTextColor(T);order.addView(sort,s.flex(48));gap(order,6);order.addView(direction,d(52),d(48));list.addView(order);gap(list,9);
         LinearLayout results=s.box(true);list.addView(results);
         Runnable render=new Runnable(){public void run(){
             boolean name=s.recent.getBoolean("alpha",false),flip=s.recent.getBoolean("flip",false);
@@ -254,7 +308,7 @@ final class DragonHome {
                     });
                     fav.setTextColor(star(f)?V:MUTED);fav.setContentDescription("Избранное · "+f.getName());
                     r.addView(fav,d(42),d(48));
-                    TextView more=s.button("⋮",W,v->s.menu(f));more.setContentDescription("Меню проекта "+f.getName());
+                    TextView more=s.button("⋮",W,v->s.menu(f));more.setTextColor(T);more.setContentDescription("Меню проекта "+f.getName());
                     r.addView(more,d(42),d(48));
                 }
                 if(results.getChildCount()==0)results.addView(s.text(files.length==0?"Проектов пока нет":"Ничего не найдено",15,MUTED,false));
@@ -281,8 +335,8 @@ final class DragonHome {
                 }else if(screen==LOGS){
                     File log=new File(a.getFilesDir(),"last-build-"+name+".txt");
                     if(log.isFile()){
-                        row(list,name,"Последняя сборка · "+android.text.format.DateFormat.format("dd.MM HH:mm",log.lastModified()),6,()->{
-                            DragonBuildWindow window=new DragonBuildWindow(a,project,true);window.show(null);window.openLog();
+                        row(list,name,"История · "+android.text.format.DateFormat.format("dd.MM HH:mm",log.lastModified()),6,()->{
+                            DragonCenter.history(a,project);
                         });count++;
                     }
                 }else{
@@ -291,7 +345,7 @@ final class DragonHome {
                     File[] builds=folder.listFiles();
                     if(builds==null)continue;
                     for(File f:builds)if(f.isFile()&&f.length()>0&&f.getName().matches(".+-signed[.](apk|aab)")&&f.getCanonicalFile().equals(f)){
-                        row(list,f.getName(),String.format(Locale.getDefault(),"%.2f МиБ · Сохранить",f.length()/1048576d),9,()->s.save(f));count++;
+                        row(list,f.getName(),String.format(Locale.getDefault(),"%.2f МиБ · Действия",f.length()/1048576d),9,()->DragonCenter.output(a,project,f));count++;
                     }
                 }
             }

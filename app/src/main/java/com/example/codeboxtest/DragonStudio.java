@@ -83,6 +83,7 @@ final class DragonStudio {
     void opened(File f){recent.edit().putLong("open:"+f.getName(),System.currentTimeMillis()).apply();}
     Bitmap banner;
     View home(ProjectManager manager,int page){
+        if(page==0&&DragonTabletLayout.isTabletWindow(a))return new TabletStudio(this,false).home(new DragonHome(this,manager),manager);
         return new DragonHome(this,manager).page(page);
     }
     View menuIcon(final int index,final int ink){
@@ -242,6 +243,7 @@ final class DragonStudio {
         TextView more=button("⋮",0,menu);more.setTextColor(W);bar.addView(more,d(46),d(48));return bar;
     }
     View editor(File f,DragonPhoneTabWorkspace w){
+        if(DragonTabletLayout.isTabletWindow(a))return new TabletStudio(this,true).editor(f,w);
         boolean wide=a.getResources().getConfiguration().screenWidthDp>=700;
         LinearLayout outer=box(true);outer.setBackgroundColor(W);
         if(wide)outer.addView(banner(f,w,v->w.more(v)));
@@ -276,6 +278,7 @@ final class DragonStudio {
             if(java.nio.file.Files.isSymbolicLink(child.toPath())||child.getName().startsWith("."))continue;
             boolean folder=child.isDirectory();
             TextView item=text((folder?"›   ":"    ")+child.getName(),14,folder?V:T,folder);
+            if(TabletStudio.night(a))item.setTextColor(folder?0xffcfadff:0xffeeeafa);
             item.setPadding(d(Math.min(depth*10,60)),0,0,0);parent.addView(item,-1,d(39));
             if(folder){
                 LinearLayout group=box(true);parent.addView(group);group.setVisibility(View.GONE);

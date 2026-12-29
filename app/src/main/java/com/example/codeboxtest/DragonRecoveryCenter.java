@@ -39,7 +39,7 @@ public final class DragonRecoveryCenter {
         File base=new File(a.getFilesDir(),"dragon-recovery");
         backups=new File(base,"backups"); history=new File(base,"history");
     }
-    public static void show(Activity a, File p) { show(a,p,null); }
+    public static void show(Activity a, File p) { show(a,p,DragonApplication.launch); }
     /** Use only an existing process session; never call begin() from the UI. */
     public static void show(Activity a, File p, DragonSafeMode.Launch l) {
         if (a==null || a.isFinishing() || a.isDestroyed()) return;

@@ -9,7 +9,8 @@ final class DragonLayout {
     static final String[] TYPES={"TextView","Button","EditText","CheckBox","Switch"};
     static final String[] LABELS={"Текст","Кнопка","Поле ввода","Флажок","Переключатель"};
     static final class Item {
-        int kind,size;
+        int kind,size,width,height;
+        String ink="",fill="";
         String id,text;
         Item(int kind,String id,String text,int size){this.kind=kind;this.id=id;this.text=text;this.size=size;}
     }
@@ -26,6 +27,9 @@ final class DragonLayout {
         for(Item i:rows)if(i!=previous&&i.id.equals(item.id))throw new IOException("Такой ID уже есть");
         if(item.kind<0||item.kind>=TYPES.length||item.size<10||item.size>48||item.text.length()>160||item.text.matches("(?s).*\\p{Cntrl}.*"))
             throw new IOException("Текст до 160 символов, размер от 10 до 48 sp");
+        if(item.width<0||item.height<0||item.width>2048||item.height>2048||
+           !item.ink.matches("(?:#[a-fA-F0-9]{6})?")||!item.fill.matches("(?:#[a-fA-F0-9]{6})?"))
+            throw new IOException("Размеры до 2048 dp, цвета в формате #RRGGBB");
         if(previous==null&&rows.size()>=60)throw new IOException("Максимум 60 элементов");
     }
     static String escape(String v){
@@ -34,7 +38,11 @@ final class DragonLayout {
     String xml(){
         StringBuilder b=new StringBuilder("<LinearLayout xmlns:android=\"http://schemas.android.com/apk/res/android\"\n    android:layout_width=\"match_parent\" android:layout_height=\"match_parent\"\n    android:orientation=\"vertical\" android:padding=\"16dp\">\n");
         for(Item i:rows)b.append("    <").append(TYPES[i.kind]).append(" android:id=\"@+id/").append(i.id)
-            .append("\" android:layout_width=\"match_parent\" android:layout_height=\"wrap_content\" android:textSize=\"").append(i.size)
+            .append("\" android:layout_width=").append(i.width==0?"\"match_parent":"\""+i.width+"dp")
+            .append("\" android:layout_height=\"").append(i.height==0?"wrap_content":i.height+"dp")
+            .append(i.ink.isEmpty()?"":"\" android:"+(i.kind==2?"textColorHint":"textColor")+"=\""+i.ink)
+            .append(i.fill.isEmpty()?"":"\" android:background=\""+i.fill)
+            .append("\" android:textSize=\"").append(i.size)
             .append("sp\" android:").append(i.kind==2?"hint":"text").append("=\"").append(escape(i.text)).append("\" />\n");
         return b.append("</LinearLayout>\n").toString();
     }
@@ -46,6 +54,15 @@ final class DragonLayout {
         while(m.find()){
             String text=m.group(4).replace("&quot;","\"").replace("&gt;",">").replace("&lt;","<").replace("&amp;","&").replaceAll("\\\\(.)","$1");
             Item i=new Item(Arrays.asList(TYPES).indexOf(m.group(1)),m.group(2),text,Integer.parseInt(m.group(3)));
+            Matcher attr=Pattern.compile("android:(layout_width|layout_height|textColorHint|textColor|background)=\"([0-9]{1,4}dp|#[0-9a-fA-F]{6})\"").matcher(m.group());
+            while(attr.find()){
+                String k=attr.group(1),v=attr.group(2);
+                if(k.startsWith("layout_")&&v.endsWith("dp")){
+                    int n=Integer.parseInt(v.substring(0,v.length()-2));
+                    if(k.endsWith("width"))i.width=n;else i.height=n;
+                }else if(k.startsWith("text"))i.ink=v;
+                else if(k.equals("background"))i.fill=v;
+            }
             l.check(i,null);l.rows.add(i);
         }
         if(!l.xml().trim().equals(xml.trim()))throw new IOException("Здесь можно открыть макет конструктора Dragon или пустой XML. Исходный текст сохранён.");

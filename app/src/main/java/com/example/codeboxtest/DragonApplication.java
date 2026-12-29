@@ -43,6 +43,34 @@ public final class DragonApplication extends Application {
                 if(n>0 && new String(buf,0,n,"UTF-8").contains(":compiler")) return;
             } catch(java.io.IOException ignored) { }
         }
+        try { launch=DragonSafeMode.begin(getFilesDir()); }
+        catch(java.io.IOException e){ Log.w(TAG,"Startup guard unavailable",e); }
+        if(launch!=null && launch.isSafeMode())return;
+        initialize();
+    }
+    static volatile DragonSafeMode.Launch launch;
+    private volatile boolean started;
+    void retry() throws java.io.IOException {
+        launch=DragonSafeMode.begin(getFilesDir());
+        initialize();
+    }
+    static void repaired(Context app,DragonToolchainInitializer.Result result){
+        app.getSharedPreferences(PREF_NAME,MODE_PRIVATE).edit()
+            .putString(KEY_STATUS,result.readyForJavaDex?STATUS_JAVA_DEX_READY:STATUS_INCOMPLETE)
+            .putString(KEY_REPORT,result.details).putLong(KEY_FINISHED_AT,System.currentTimeMillis()).apply();
+    }
+    void frameReady(){
+        DragonSafeMode.Launch current=launch;
+        if(!started||current==null||current.isSafeMode())return;
+        new Thread(()->{
+            try{
+                while(STATUS_RUNNING.equals(getToolchainStatus(this)))Thread.sleep(200);
+                current.markHealthy();
+            }catch(Exception ex){Log.w(TAG,"Cannot record startup",ex);}
+        },"DragonStartupGuard").start();
+    }
+    private void initialize(){
+        started=true;
         startToolchainInitialization();
         DragonSelfCheck.run(this);
     }

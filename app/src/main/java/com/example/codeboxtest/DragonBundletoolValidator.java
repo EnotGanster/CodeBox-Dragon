@@ -52,13 +52,16 @@ public final class DragonBundletoolValidator {
 
     /** Validates the signed AAB of a single project, without touching its contents. */
     public static synchronized Result validate(Context context, File project) {
+        return validate(context,project,null,null);
+    }
+    static synchronized Result validate(Context context,File project, File candidate,X509Certificate expected) {
         StringBuilder log = new StringBuilder("CODEBOX DRAGON — BUNDLETOOL VALIDATION\n\n");
         try {
             if (context == null || project == null) throw new IOException("Не задан проект");
             Context app = context.getApplicationContext();
             if (app == null) app = context;
             String name = project.getName();
-            if (!name.matches("[A-Za-z][A-Za-z0-9_]{0,49}")) {
+            if (!DragonAabModuleBuilder.validOutputName(name)) {
                 throw new IOException("Некорректное имя проекта");
             }
             File outputBase = new File(app.getFilesDir(), "build-output").getCanonicalFile();
@@ -67,7 +70,7 @@ public final class DragonBundletoolValidator {
                     || !projectOutput.getCanonicalFile().getParentFile().equals(outputBase)) {
                 throw new IOException("Небезопасный каталог результата");
             }
-            File bundle = new File(projectOutput, name + "-signed.aab");
+            File bundle = candidate==null?new File(projectOutput, name + "-signed.aab"):candidate;
             if (Files.isSymbolicLink(bundle.toPath())
                     || !bundle.getCanonicalFile().getParentFile().equals(projectOutput.getCanonicalFile())) {
                 throw new IOException("Недопустимый путь AAB");
@@ -80,7 +83,10 @@ public final class DragonBundletoolValidator {
             log.append("Размер: ").append(bundle.length()).append(" байт\n");
 
             // Independently verify every signed data entry before Bundletool sees it.
-            verifyJarSignature(app, bundle);
+            if(expected==null) {
+                DragonSigning chosen=DragonSigning.select(app,name,DragonKeys.AAB,log);
+                DragonAabJarSigner.verifySigned(bundle,chosen.cert);
+            } else DragonAabJarSigner.verifySigned(bundle,expected);
             log.append("JAR/CMS подпись: OK\n\n");
 
             File runtime = new File(new File(app.getFilesDir(), "build-tools"), RUNTIME_NAME);
@@ -170,43 +176,6 @@ public final class DragonBundletoolValidator {
                 }
             }
         }
-    }
-
-    private static void verifyJarSignature(Context context, File bundle) throws Exception {
-        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
-        ks.load(null);
-        Certificate certificate = ks.getCertificate(KEY_ALIAS);
-        if (!(certificate instanceof X509Certificate)) {
-            throw new IOException("Не найден сертификат AAB в AndroidKeyStore");
-        }
-        byte[] expected = certificate.getEncoded();
-        Set<String> required = new HashSet<String>(Arrays.asList(
-                "BundleConfig.pb", "base/manifest/AndroidManifest.xml", "base/resources.pb",
-                "base/dex/classes.dex"));
-        byte[] buffer = new byte[16384];
-        try (JarFile jar = new JarFile(bundle, true)) {
-            Enumeration<JarEntry> all = jar.entries();
-            int signed = 0;
-            while (all.hasMoreElements()) {
-                JarEntry entry = all.nextElement();
-                String name = entry.getName();
-                if (entry.isDirectory() || name.startsWith("META-INF/")) continue;
-                try (InputStream input = jar.getInputStream(entry)) {
-                    while (input.read(buffer) != -1) { /* JAR verifier checks stream */ }
-                }
-                Certificate[] certs = entry.getCertificates();
-                boolean match = false;
-                if (certs != null) {
-                    for (Certificate c : certs) {
-                        if (MessageDigest.isEqual(expected, c.getEncoded())) match = true;
-                    }
-                }
-                if (!match) throw new IOException("Нет верной подписи записи AAB: " + name);
-                required.remove(name);
-                if (++signed > 25000) throw new IOException("Слишком много записей AAB");
-            }
-        }
-        if (!required.isEmpty()) throw new IOException("В AAB отсутствуют обязательные файлы: " + required);
     }
 
     private static String sha256(File f) throws Exception {

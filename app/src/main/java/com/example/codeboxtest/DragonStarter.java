@@ -10,7 +10,7 @@ import java.util.Locale;
 final class DragonStarter {
     static void choose(MainActivity a,ProjectManager manager){
         new AlertDialog.Builder(a).setTitle("Новый проект с XML")
-            .setItems(new String[]{"Java · автономный APK","Kotlin · Gradle / GitHub Actions"},(d,i)->{
+            .setItems(new String[]{"Java · автономный APK","Kotlin + Java · Gradle / GitHub Actions"},(d,i)->{
                 EditText name=new EditText(a);name.setHint("MyApp");name.setSingleLine();
                 AlertDialog dialog=new AlertDialog.Builder(a).setTitle(i==1?"Kotlin":"Java")
                     .setMessage("Откройте app/src/main/res/layout/activity_main.xml и выберите «Макет» в меню ⋮."+
@@ -48,7 +48,10 @@ final class DragonStarter {
             return;
         }
         put(root,".dragon-kotlin","gradle\n");
-        put(root,src+"kt","package "+pkg+"\n\nimport android.app.Activity\nimport android.os.Bundle\n\nclass MainActivity : Activity() {\n    override fun onCreate(state: Bundle?) {\n        super.onCreate(state)\n        setContentView(R.layout.activity_main)\n    }\n}\n");
+        put(root,src.replace("MainActivity.","Greeting.java"),"package "+pkg+";\npublic final class Greeting { public static String title() { return \"Dragon\"; } }\n");
+        put(root,"offline.sh","#!/bin/sh\nset -eu\ncd \"$(dirname \"$0\")\"\nexec gradle --offline :app:assembleDebug :app:bundleDebug\n");
+        put(root,"offline.bat","@echo off\r\ncd /d \"%~dp0\"\r\ncall gradle --offline :app:assembleDebug :app:bundleDebug\r\n");
+        put(root,src+"kt","package "+pkg+"\n\nimport android.app.Activity\nimport android.os.Bundle\n\nclass MainActivity : Activity() {\n    override fun onCreate(state: Bundle?) {\n        super.onCreate(state)\n        title = Greeting.title()\n        setContentView(R.layout.activity_main)\n    }\n}\n");
         put(root,"settings.gradle.kts","pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }\ndependencyResolutionManagement { repositories { google(); mavenCentral() } }\nrootProject.name = \""+root.getName()+"\"\ninclude(\":app\")\n");
         put(root,"build.gradle.kts","plugins {\n    id(\"com.android.application\") version \"8.7.3\" apply false\n    id(\"org.jetbrains.kotlin.android\") version \"2.1.20\" apply false\n}\n");
         put(root,"app/build.gradle.kts","plugins {\n    id(\"com.android.application\")\n    id(\"org.jetbrains.kotlin.android\")\n}\nandroid {\n    namespace = \""+pkg+"\"\n    compileSdk = 35\n    defaultConfig {\n        applicationId = \""+pkg+"\"\n        minSdk = 26\n        targetSdk = 35\n        versionCode = 1\n        versionName = \"1.0\"\n    }\n    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }\n    kotlinOptions { jvmTarget = \"17\" }\n}\n");

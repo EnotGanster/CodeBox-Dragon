@@ -222,6 +222,11 @@ public final class DragonMobileCodeEditor {
         editor.setGravity(Gravity.TOP | Gravity.START);
         editor.setPadding(dp(46), dp(13), dp(8), dp(14));
         editor.setBackground(rounded(0xFFFFFFFF, 12));
+        if(TabletStudio.night(activity)){
+            int background=TabletStudio.mode(activity)==3?0xff000000:0xff101123;
+            root.setBackgroundColor(background);editor.setBackgroundColor(background);
+            editor.setTextColor(0xfff1edff);editor.setHighlightColor(0x99754bb1);
+        }
         editor.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
@@ -240,7 +245,7 @@ public final class DragonMobileCodeEditor {
 
         status = new TextView(activity);
         status.setTextSize(11);
-        status.setTextColor(MUTED);
+        status.setTextColor(TabletStudio.night(activity)?0xffc8bddf:MUTED);
         status.setPadding(dp(14), dp(8), dp(14), dp(10));
         if(isJava()||isKotlin())new DragonSuggest(editor,isKotlin(),root);
         root.addView(status, new LinearLayout.LayoutParams(-1, -2));
@@ -327,6 +332,7 @@ public final class DragonMobileCodeEditor {
         });
     }
 
+    String baseFingerprint(){return savedFingerprint;}
     public View getView() { return root; }
     public File getFile() { return file; }
     public boolean hasUnsavedChanges() { return dirty; }
@@ -661,6 +667,7 @@ public final class DragonMobileCodeEditor {
         }
         byte[] encoded = encodeUtf8(value, startsWithBom(original));
         if (encoded.length > MAX_BYTES) throw new IOException("Файл больше 1 МБ — сохранение отменено.");
+        if(!java.util.Arrays.equals(encoded,original))DragonStore.snapshot(project,file);
         Path temp = Files.createTempFile(file.getParentFile().toPath(), ".dragon-editor-", ".tmp");
         try {
             try (FileOutputStream out = new FileOutputStream(temp.toFile())) {
@@ -744,7 +751,16 @@ public final class DragonMobileCodeEditor {
         }
     }
 
-    private static void spans(Editable toColor, String source, Pattern pattern, int color) {
+    private void spans(Editable toColor, String source, Pattern pattern, int color) {
+        if(TabletStudio.night(activity)){
+            switch(color){
+                case 0xFF8D04AF:color=0xffdf90ff;break;
+                case 0xFF198451:color=0xffa7ed86;break;
+                case 0xFF026779:color=0xffffce77;break;
+                case 0xFF8997A8:color=0xffa4acc9;break;
+                default:color=0xff70e6ed;
+            }
+        }
         Matcher matcher = pattern.matcher(source);
         int count = 0;
         while (matcher.find() && count++ < 8000) {
@@ -776,7 +792,13 @@ public final class DragonMobileCodeEditor {
         popup.setOutsideTouchable(true);
         if(isXml())addMenuItem(content,"▦","Макет",popup,v->DragonCanvas.open(activity,editor));
         if(isJava()||isKotlin())addMenuItem(content,"Aa","Дополнить код",popup,v->DragonSuggest.show(editor,isKotlin()));
+        if(isJava()||isKotlin()){
+            addMenuItem(content,"≡","Структура файла",popup,v->outline(false));
+            addMenuItem(content,"+","Добавить импорт",popup,v->outline(true));
+        }
         if(isJava())addMenuItem(content,"●","Точки наблюдения",popup,v->DragonWatch.show(activity,editor,file));
+        addMenuItem(content,"↶","Версии файла",popup,v->versions());
+        addMenuItem(content,"⇄","Заменить все в файле",popup,v->DragonSearch.replaceHere(activity,editor));
         addMenuItem(content, "⌕", "Поиск", popup, new View.OnClickListener() {
             @Override public void onClick(View v) { askFind(); }
         });
@@ -807,6 +829,41 @@ public final class DragonMobileCodeEditor {
             @Override public void onClick(View v) { showFileInfo(); }
         });
         popup.showAsDropDown(anchor, anchor.getWidth() - width, -dp(3));
+    }
+
+    private void outline(boolean imports){
+        String code=editor.getText().toString();
+        java.util.Map<String,Integer> map=imports?java.util.Collections.emptyMap():DragonOutline.lines(code);
+        String[] entries=(imports?DragonOutline.candidates(code,isKotlin()):map.keySet()).toArray(new String[0]);
+        if(entries.length==0){notifyShort(imports?"Нет подходящих импортов":"Объявлений не найдено");return;}
+        new android.app.AlertDialog.Builder(activity).setTitle(imports?"Выберите импорт":"Перейти к объявлению")
+            .setItems(entries,(d,i)->{
+                if(!code.equals(editor.getText().toString()))return;
+                if(imports){
+                    int at=DragonOutline.insertion(code);
+                    String nl=code.contains("\r\n")?"\r\n":"\n";
+                    editor.getText().insert(at,(at>0?nl:"")+"import "+entries[i]+(isKotlin()?"":";")+nl);
+                }else goToLine(map.get(entries[i]));
+            }).setNegativeButton("Отмена",null).show();
+    }
+
+    private void versions(){
+        try{
+            DragonFileHistory h=new DragonFileHistory(project,new File(activity.getFilesDir(),"dragon-recovery/automatic"));
+            String rel=relativePath(project,file);
+            java.util.List<DragonFileHistory.Version> versions=h.listVersions(rel);
+            String[] labels=new String[versions.size()];
+            for(int i=0;i<labels.length;i++)labels[i]=android.text.format.DateFormat.format("dd.MM.yy HH:mm:ss",versions.get(i).timeMillis)+" · "+versions.get(i).sizeBytes+" Б";
+            new android.app.AlertDialog.Builder(activity).setTitle(labels.length==0?"Нет предыдущих версий":"Версии файла").setItems(labels,(d,i)->{
+                try{
+                    byte[] data=h.readVersion(rel,versions.get(i).id);
+                    String value=decodeUtf8(data,startsWithBom(data));
+                    new android.app.AlertDialog.Builder(activity).setTitle("Заменить текст в редакторе?")
+                        .setMessage(value.length()>600?value.substring(0,600)+"…":value)
+                        .setNegativeButton("Отмена",null).setPositiveButton("Восстановить",(b,j)->editor.getText().replace(0,editor.length(),value)).show();
+                }catch(Exception e){android.widget.Toast.makeText(activity,e.getMessage(),1).show();}
+            }).setNegativeButton("Закрыть",null).show();
+        }catch(Exception e){android.widget.Toast.makeText(activity,e.getMessage(),1).show();}
     }
 
     private void addMenuItem(LinearLayout parent, String symbol, String caption,
@@ -1048,7 +1105,7 @@ public final class DragonMobileCodeEditor {
         return root;
     }
 
-    private static File validateFile(File project, File file) throws IOException {
+    static File validateFile(File project, File file) throws IOException {
         Path projectPath = project.toPath();
         Path requested = file.toPath().toAbsolutePath().normalize();
         if (!requested.startsWith(projectPath) || requested.equals(projectPath)) {
@@ -1070,7 +1127,7 @@ public final class DragonMobileCodeEditor {
         return target;
     }
 
-    private static byte[] readSafe(File file) throws IOException {
+    static byte[] readSafe(File file) throws IOException {
         if (file.length() > MAX_BYTES) throw new IOException("Размер файла больше 1 МБ.");
         byte[] data = Files.readAllBytes(file.toPath());
         if (data.length > MAX_BYTES) throw new IOException("Размер файла больше 1 МБ.");
@@ -1078,12 +1135,12 @@ public final class DragonMobileCodeEditor {
         return data;
     }
 
-    private static boolean startsWithBom(byte[] data) {
+    static boolean startsWithBom(byte[] data) {
         return data.length >= 3 && (data[0] & 255) == 239
                 && (data[1] & 255) == 187 && (data[2] & 255) == 191;
     }
 
-    private static String decodeUtf8(byte[] data, boolean hasBom) throws IOException {
+    static String decodeUtf8(byte[] data, boolean hasBom) throws IOException {
         try {
             return StandardCharsets.UTF_8.newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
@@ -1116,7 +1173,7 @@ public final class DragonMobileCodeEditor {
         }
     }
 
-    private static String hash(byte[] content) throws IOException {
+    static String hash(byte[] content) throws IOException {
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256").digest(content);
             StringBuilder result = new StringBuilder();
@@ -1175,7 +1232,7 @@ public final class DragonMobileCodeEditor {
             super.onDraw(canvas);
             android.text.Layout layout=getLayout();
             if(layout==null)return;
-            gutter.setColor(0xff736b83);
+            gutter.setColor(TabletStudio.night(activity)?0xffada5c9:0xff736b83);
             gutter.setTextAlign(android.graphics.Paint.Align.RIGHT);
             gutter.setTextSize(getTextSize()*.78f);
             int first=layout.getLineForVertical(Math.max(0,getScrollY()-getTotalPaddingTop()));

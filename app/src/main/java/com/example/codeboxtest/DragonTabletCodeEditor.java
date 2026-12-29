@@ -259,6 +259,7 @@ public final class DragonTabletCodeEditor extends LinearLayout {
                     out.write(bytes); out.flush(); out.getFD().sync();
                 }
                 if (!canSave(file)) return;
+                if(active.dirty())DragonStore.snapshot(root,file);
                 try { Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE,
                         StandardCopyOption.REPLACE_EXISTING); }
                 catch (java.nio.file.AtomicMoveNotSupportedException e) {

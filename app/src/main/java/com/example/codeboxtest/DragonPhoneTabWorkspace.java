@@ -66,6 +66,7 @@ public final class DragonPhoneTabWorkspace {
         @Override public void run() {
             if (released) return;
             refreshActiveDirtyMarker();
+            if(second!=null&&tabTitles.get(pinned)!=null)setTabTitle(pinned,tabTitles.get(pinned),second.hasUnsavedChanges());
             uiHandler.postDelayed(this, 650L);
         }
     };
@@ -102,7 +103,7 @@ public final class DragonPhoneTabWorkspace {
 
         root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(0xFFFFFFFF);
+        root.setBackgroundColor(TabletStudio.night(activity)?0xff151529:0xFFFFFFFF);
 
         // A fixed button remains visible when 12 tabs extend beyond the screen.
         tabHeader = new LinearLayout(activity);
@@ -280,11 +281,53 @@ public final class DragonPhoneTabWorkspace {
         if(!released && activeEditor!=null)activeEditor.receiveDocument(code,uri);
     }
 
+    private DragonMobileCodeEditor second;
+    private Tab pinned;
+    private void snapshotSecond(){
+        if(second==null)return;
+        pinned.caret=second.getCaret();
+        pinned.dirty=second.hasUnsavedChanges();
+        pinned.draft=pinned.dirty?second.getDraft():null;
+        pinned.diskFingerprint=second.baseFingerprint();
+    }
+    private void unsplit(){
+        if(second==null)return;
+        snapshotSecond();second.release();second=null;pinned=null;
+        ((android.view.ViewGroup)activeEditor.getView().getParent()).removeView(activeEditor.getView());
+        editorContainer.removeAllViews();editorContainer.addView(activeEditor.getView(),-1,-1);
+        renderTabs();
+    }
+    void toggleSplit(){
+        if(second!=null){unsplit();return;}
+        ArrayList<Tab> others=new ArrayList<>(tabs);others.remove(activeTab);
+        if(others.isEmpty()){notice("Откройте второй файл и нажмите ◫ ещё раз");showFilePicker(project);return;}
+        String[] names=new String[others.size()];
+        for(int i=0;i<names.length;i++)names[i]=relative(others.get(i).file);
+        new AlertDialog.Builder(activity).setTitle("Открыть справа").setItems(names,(dialog,i)->{
+            if(released)return;
+            Tab t=others.get(i);
+            try{
+                if(t.dirty&&!fingerprint(t.file).equals(t.diskFingerprint)){
+                    notice("Файл изменён на диске. Проверьте его во вкладке.");return;
+                }
+                second=createEditor(t);pinned=t;
+                editorContainer.removeAllViews();
+                LinearLayout pair=new LinearLayout(activity);pair.setBaselineAligned(false);
+                editorContainer.addView(pair,-1,-1);
+                pair.addView(activeEditor.getView(),new LinearLayout.LayoutParams(0,-1,1));
+                View divider=new View(activity);divider.setBackgroundColor(0xff925dde);pair.addView(divider,dp(2),-1);
+                pair.addView(second.getView(),new LinearLayout.LayoutParams(0,-1,1));
+                renderTabs();
+            }catch(IOException error){showError(error);}
+        }).setNegativeButton("Отмена",null).show();
+    }
     public void requestClose() {
+        unsplit();
         if (activeEditor != null && !released) activeEditor.requestClose();
     }
 
     public void release() {
+        if(second!=null){second.release();second=null;}
         if (released) return;
         released = true;
         uiHandler.removeCallbacks(dirtyStatusTask);
@@ -295,6 +338,8 @@ public final class DragonPhoneTabWorkspace {
     void more(View anchor){ if(activeEditor!=null)activeEditor.showActions(anchor); }
     boolean ready(){
         try {
+            if(second!=null&&second.hasUnsavedChanges())second.persistFile(false);
+            snapshotSecond();
             for(Tab tab:tabs) if(tab!=activeTab && tab.dirty) {
                 if(tab.draft==null || !fingerprint(requireSafeTextFile(tab.file)).equals(tab.diskFingerprint))
                     throw new IOException("Конфликт сохранения: "+tab.file.getName());
@@ -338,6 +383,7 @@ public final class DragonPhoneTabWorkspace {
         if (released || target == null) return false;
         if (target == activeTab && activeEditor != null) return true;
 
+        unsplit();
         if (confirmExternalChange && target.dirty) {
             try {
                 String currentDisk = fingerprint(target.file);
@@ -410,6 +456,7 @@ public final class DragonPhoneTabWorkspace {
     }
 
     private void snapshotActive() {
+        snapshotSecond();
         if (activeTab == null || activeEditor == null) return;
         activeTab.caret = Math.max(0, activeEditor.getCaret());
         activeTab.dirty = activeEditor.hasUnsavedChanges();
@@ -423,6 +470,7 @@ public final class DragonPhoneTabWorkspace {
     /** Called after the existing editor confirmed save or discard. */
     private void editorClosed(Tab closed) {
         if (released || closed != activeTab) return;
+        unsplit();
         int index = tabs.indexOf(closed);
         if (activeEditor != null) activeEditor.release();
         activeEditor = null;
@@ -440,6 +488,7 @@ public final class DragonPhoneTabWorkspace {
     }
 
     private void closeTab(final Tab selected) {
+        if(selected==pinned)unsplit();
         if (selected == activeTab) {
             requestClose();
             return;
@@ -488,6 +537,10 @@ public final class DragonPhoneTabWorkspace {
             name.setTypeface(Typeface.DEFAULT, chosen ? Typeface.BOLD : Typeface.NORMAL);
             name.setTextColor(chosen ? DragonStudio.V : TEXT);
             name.setGravity(Gravity.CENTER);
+            if(TabletStudio.night(activity)){
+                chip.setBackground(round(chosen?0xff39265e:tab==pinned?0xff25405d:0xff1a1a30,9));
+                name.setTextColor(chosen?0xffe6cfff:0xffd5d3ea);
+            }
             chip.addView(name, new LinearLayout.LayoutParams(-2, -1));
             tabTitles.put(tab, name);
             setTabTitle(tab, name, isDirty);
@@ -513,6 +566,7 @@ public final class DragonPhoneTabWorkspace {
             close.setText("×");
             close.setTextSize(21);
             close.setTextColor(chosen ? DragonStudio.V : 0xFF6B7180);
+            if(TabletStudio.night(activity))close.setTextColor(0xffe6cfff);
             close.setGravity(Gravity.CENTER);
             close.setContentDescription("Закрыть вкладку " + tab.file.getName());
             chip.addView(close, new LinearLayout.LayoutParams(dp(34), -1));
@@ -534,6 +588,10 @@ public final class DragonPhoneTabWorkspace {
             @Override public void onClick(View v) { showFilePicker(project); }
         });
 
+        if(TabletStudio.night(activity)){
+            plus.setBackground(round(0xff302748,10));plus.setTextColor(0xffdec5ff);
+            allTabsButton.setBackground(round(0xff302748,10));allTabsButton.setTextColor(0xffdec5ff);
+        }
         allTabsButton.setContentDescription("Список открытых файлов: "
                 + tabs.size() + " из " + MAX_TABS);
         scrollToActiveTab(selectedChip);
@@ -548,7 +606,7 @@ public final class DragonPhoneTabWorkspace {
     }
 
     private void setTabTitle(Tab tab, TextView label, boolean dirty) {
-        String visible = (dirty ? "● " : "") + tab.file.getName();
+        String visible = (tab==pinned?"▸ ":"")+(dirty ? "● " : "") + tab.file.getName();
         if (!visible.contentEquals(label.getText())) label.setText(visible);
         label.setContentDescription((dirty ? "Не сохранено: " : "Открыть: ")
                 + relative(tab.file));

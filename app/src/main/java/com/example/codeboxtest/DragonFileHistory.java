@@ -67,6 +67,13 @@ public final class DragonFileHistory {
     }
 
     /** List revisions newest first. Does not modify the project. */
+    void trim(String path,int limit)throws IOException{
+        synchronized(LOCK){
+            List<Version> items=listVersions(path);
+            Path dir=versionDir(path,false);
+            for(int i=limit;i<items.size();i++)Files.deleteIfExists(dir.resolve(items.get(i).id+".rev"));
+        }
+    }
     public List<Version> listVersions(String relativePath) throws IOException {
         synchronized (LOCK) {
             validateRelative(relativePath);

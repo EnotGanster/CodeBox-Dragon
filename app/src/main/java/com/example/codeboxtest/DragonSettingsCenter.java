@@ -23,14 +23,15 @@ import android.widget.Toast;
  * No AndroidManifest change is required.
  */
 public final class DragonSettingsCenter {
-    private static final int BACKGROUND = 0xFFF7F6FB;
-    private static final int PURPLE = 0xFF6534AC;
-    private static final int NAVY = 0xFF24304E;
-    private static final int MUTED = 0xFF67728A;
-    private static final int SUCCESS = 0xFF21814D;
-    private static final int WARNING = 0xFFAD7217;
-    private static final int FAILURE = 0xFFB53D48;
+    private int BACKGROUND = 0xFFF7F6FB;
+    private int PURPLE = 0xFF6534AC;
+    private int NAVY = 0xFF24304E;
+    private int MUTED = 0xFF67728A;
+    private int SUCCESS = 0xFF21814D;
+    private int WARNING = 0xFFAD7217;
+    private int FAILURE = 0xFFB53D48;
 
+    private TabletStudio tablet;
     private final Activity activity;
     private final Runnable onExit;
     private final LinearLayout root;
@@ -48,6 +49,11 @@ public final class DragonSettingsCenter {
         if (activity == null) throw new IllegalArgumentException("Нет Activity");
         this.activity = activity;
         this.onExit = onExit;
+        if(activity instanceof MainActivity && DragonTabletLayout.isTabletWindow(activity)){
+            tablet=new TabletStudio(((MainActivity)activity).studio,false);
+            BACKGROUND=tablet.bg;NAVY=tablet.fg;PURPLE=tablet.accent;MUTED=tablet.muted;
+            SUCCESS=tablet.ok;WARNING=tablet.ink(1);FAILURE=tablet.ink(2);
+        }
         root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BACKGROUND);
@@ -112,6 +118,11 @@ public final class DragonSettingsCenter {
             update.setOnClickListener(v->((MainActivity)activity).studio.refreshTools());
             add(content,update,12);
         }
+        if(tablet!=null){
+            TextView theme=action("Оформление  ·  "+TabletStudio.modes[TabletStudio.mode(activity)]);
+            theme.setOnClickListener(v->tablet.theme());add(content,theme,12);
+        }
+        if(tablet==null||!tablet.wide){
         add(content, label("Разделы", 18, NAVY, true), 23);
         if (isWideWindow()) {
             // On tablets and landscape, cards use two columns without changing
@@ -138,11 +149,30 @@ public final class DragonSettingsCenter {
         }
         menu(content, "▣", "Совместимость Android", "Android 13–16 · 16 КБ · планшеты",
                 DragonSettingsDiagnostics.COMPATIBILITY);
+        }
         add(content, label("Сборку и тесты конкретного проекта запускайте из его экрана. "
                 + "Здесь проводятся безопасные проверки среды.", 12, MUTED, false), 20);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, -1));
+        attachPage(scroll);
         root.requestFocus();
         runInspection(DragonSettingsDiagnostics.OVERVIEW, token);
+    }
+
+    private void attachPage(ScrollView scroll){
+        if(tablet==null||!tablet.wide){root.addView(scroll,-1,-1);return;}
+        root.setOrientation(LinearLayout.HORIZONTAL);
+        ScrollView sidebar=createScroll();LinearLayout nav=pageContent(sidebar);
+        add(nav,label("Настройки",22,NAVY,true),4);
+        String[] titles={"Обзор","Инструменты APK","AAB и Bundletool","Подпись и ключи","Автозагрузка","Совместимость"};
+        for(int i=0;i<titles.length;i++){
+            final int index=i;
+            TextView item=tablet.button(titles[i],i==Math.max(0,currentSection),()->{
+                if(index==0)showHome();else showDetail(index,titles[index],"Диагностика Dragon");
+            });
+            item.setMinHeight(dp(50));add(nav,item,10);
+        }
+        TextView exit=action("На главную");exit.setOnClickListener(v->exit());add(nav,exit,20);
+        root.addView(sidebar,dp(245),-1);root.addView(scroll,new LinearLayout.LayoutParams(0,-1,1));
+        tablet.s.enter(scroll);
     }
 
     private void showDetail(final int section, String title, String subtitle) {
@@ -233,7 +263,7 @@ public final class DragonSettingsCenter {
         add(content, label("Проверка инструментов не удаляет и не заменяет проекты. "
                 + "Для подписи тестовой сборки Dragon может создать локальные ключи. Установщик не запускается.",
                 12, MUTED, false), 20);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, -1));
+        attachPage(scroll);
         root.requestFocus();
         runInspection(section, token);
     }
@@ -483,6 +513,7 @@ public final class DragonSettingsCenter {
 
     private GradientDrawable shape(int color, int radius) {
         GradientDrawable d = new GradientDrawable();
+        if(tablet!=null&&tablet.dark)color=color==Color.WHITE?tablet.panel:color==0xFFF7F6FC?tablet.bg:tablet.tint;
         d.setColor(color);
         d.setCornerRadius(dp(radius));
         return d;

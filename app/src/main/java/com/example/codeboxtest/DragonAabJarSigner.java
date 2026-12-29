@@ -87,9 +87,11 @@ public final class DragonAabJarSigner {
             DragonSigning selected=DragonSigning.select(app,folder.getName(),KEY_ALIAS,log);
             PrivateKey key=selected.key;
             X509Certificate cert=selected.cert;
-            pending = File.createTempFile(".dragon-aab-sign-", ".tmp", folder);
+            pending = File.createTempFile(".dragon-aab-sign-", ".aab", folder);
             int signedEntries = signWithKey(absolute, pending, key, cert);
-            verifySigned(pending, cert);
+            DragonBundletoolValidator.Result check=DragonBundletoolValidator.validate(app,folder,pending,cert);
+            log.append(check.details).append((char)10);
+            if(!check.success)throw new IOException("Bundletool не подтвердил новый AAB. Предыдущий файл сохранён.");
             Files.move(pending.toPath(), output.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             pending = null;
             log.append("Подписанных записей: ").append(signedEntries).append('\n');
@@ -97,8 +99,8 @@ public final class DragonAabJarSigner {
             log.append("SHA-256 сертификата: ").append(hex(sha256(cert.getEncoded()))).append('\n');
             log.append("Файл: ").append(output.getAbsolutePath()).append('\n');
             log.append("Размер: ").append(output.length()).append(" байт\n");
-            log.append("\nПОДПИСЬ ПОДТВЕРЖДЕНА. Официальная проверка Bundletool ")
-               .append("ещё обязательна. Не загружайте AAB в Google Play до её прохождения.\n")
+            log.append("\nПОДПИСЬ ПОДТВЕРЖДЕНА. Проверка Bundletool ")
+               .append("завершена. Требования Google Play проверяются отдельно.\n")
                .append("Сохраняйте данные Dragon: ключ AndroidKeyStore нельзя экспортировать.");
             return new Result(true, output, log.toString());
         } catch (Exception | LinkageError error) {
