@@ -50,6 +50,12 @@ final class DragonResume {
     void advance(List<String> plan,int index,boolean bundle,boolean built,boolean stopped)
             throws IOException {
         if(stopped && !built)return;
-        save(plan.subList(index+1,plan.size()),bundle);
+        // The journal contains the untouched suffix followed by failures in attempt order.
+        List<String> remaining=new ArrayList<>(pending(bundle));
+        if(remaining.isEmpty() || !remaining.get(0).equals(plan.get(index)))
+            throw new InvalidQueue();
+        String current=remaining.remove(0);
+        if(!built && plan.size()>1) remaining.add(current);
+        save(remaining,bundle);
     }
 }

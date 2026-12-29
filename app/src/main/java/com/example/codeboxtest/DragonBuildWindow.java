@@ -393,7 +393,7 @@ final class DragonBuildWindow {
         try {
             java.util.List<String> pending=new DragonResume(a.getFilesDir()).pending(bundle);
             if(!pending.isEmpty()&&!DragonStudio.running.get()) {
-                new AlertDialog.Builder(a).setTitle("Осталась прерванная сборка")
+                new AlertDialog.Builder(a).setTitle("Незавершённые проекты · "+(bundle?"AAB":"APK"))
                   .setMessage(String.join("\n",pending))
                   .setPositiveButton("Продолжить",(v,w)->start(bundle,pending))
                   .setNegativeButton("Отмена",null)
@@ -555,6 +555,8 @@ final class DragonBuildWindow {
         final boolean ok=!storageError && completed==plan.size();
         final boolean paused=stopQueue && !storageError && !ok;
         if(paused)report.append("Очередь остановлена. Проверьте оставшиеся задания в очереди.\n");
+        if(!paused && !ok && !storageError && plan.size()>1)
+            report.append("Проекты с ошибками остались в очереди. Исправьте ошибки и нажмите «Продолжить».\n");
         final String stats=String.format(Locale.US,"\n%.1f с",(android.os.SystemClock.elapsedRealtime()-startedAt)/1000.0)
                 +(plan.size()>1?" · "+completed+"/"+plan.size():(result==null?"":String.format(Locale.US," · %.2f МиБ",result.length()/1048576d)));
         final DragonLog finished=new DragonLog(report.append(stats).toString(),!ok);

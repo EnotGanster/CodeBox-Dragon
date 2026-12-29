@@ -10,7 +10,7 @@ with zipfile.ZipFile(sys.argv[2],'x',zipfile.ZIP_DEFLATED,compresslevel=3) as ou
         if name.endswith(('.p12','.jks','.keystore','.apk','.aab')):raise ValueError(name)
         data=(root/name).read_bytes()
         if name in ('app/src/main/AndroidManifest.xml','app/build.gradle'):
-            data=data.replace(b'com.example.codeboxtest.enginebeta',b'com.example.codeboxtest.selfbuild').replace(b'CodeBox Dragon RC2',b'Dragon SelfBuild')
+            data=data.replace(b'com.example.codeboxtest.enginetest7',b'com.example.codeboxtest.selfbuild').replace(b'CodeBox Dragon RC7',b'Dragon SelfBuild')
         if name=='app/build.gradle':
             data=data.split(b'dependencies {')[0]+b"dependencies {\n    implementation fileTree(dir: 'libs', include: ['*.jar'])\n}\n"
         out.writestr(name,data)
