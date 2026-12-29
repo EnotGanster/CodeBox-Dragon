@@ -261,7 +261,7 @@ public final class DragonPhoneTabWorkspace {
             if (activeEditor != null) activeEditor.release();
             tabs.clear();
             tabs.addAll(recovered);
-            activeTab = preferred;
+            activeTab = preferred;remember(preferred);
             activeEditor = next;
             editorContainer.removeAllViews();
             editorContainer.addView(next.getView(),
@@ -381,7 +381,7 @@ public final class DragonPhoneTabWorkspace {
             snapshotActive();
             if (activeEditor != null) activeEditor.release();
             activeEditor = newEditor;
-            activeTab = target;
+            activeTab = target;remember(target);
             editorContainer.removeAllViews();
             editorContainer.addView(newEditor.getView(),
                     new FrameLayout.LayoutParams(-1, -1));
@@ -717,6 +717,12 @@ public final class DragonPhoneTabWorkspace {
                 || lower.endsWith(".html") || lower.endsWith(".css")
                 || lower.endsWith(".js") || lower.endsWith(".yml")
                 || lower.endsWith(".yaml");
+    }
+
+    private void remember(Tab t){
+        activity.getSharedPreferences("studio",0).edit()
+            .putString("file:"+project.getName(),relative(t.file))
+            .putLong("open:"+project.getName(),System.currentTimeMillis()).apply();
     }
 
     private String relative(File file) {

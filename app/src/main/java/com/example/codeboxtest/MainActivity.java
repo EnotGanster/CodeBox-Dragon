@@ -132,10 +132,11 @@ public class MainActivity extends Activity
         } else if (showingSettings) showSettings();
         else if (showingLibrary) showLibrary();
         else if (showingProjects) showProjects();
-        else showHome();
+        else homePage(state==null?0:state.getInt("dashboard",0));
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
+        state.putInt("dashboard",dashboard);
         state.putBoolean("showing_projects", showingProjects);
         state.putBoolean("showing_build_tools", showingBuildTools);
         state.putBoolean("showing_library", showingLibrary);
@@ -168,7 +169,14 @@ public class MainActivity extends Activity
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
-    private void showHome() {
+    private int dashboard;
+    private void showHome(){homePage(0);}
+    void resumeSource(File project, File file){
+        try{openMobileEditor(project,file,"",null,0);}
+        catch(Exception e){showError("Не удалось открыть файл",e);}
+    }
+    void homePage(int page) {
+        dashboard=page;
         showingSettings = false;
         settingsScreen = null;
         showingProjects = false;
@@ -178,10 +186,10 @@ public class MainActivity extends Activity
         explorerScreen = null;
         buildToolsScreen = null;
         showingBuildTools = false;
-        setContentView(studio.home(manager));
+        setContentView(studio.home(manager,page));
     }
 
-    private void showProjects() { showHome(); }
+    private void showProjects() { homePage(1); }
 
     private void showLibrary() {
         showingSettings = false;
@@ -452,7 +460,7 @@ public class MainActivity extends Activity
         } else if (explorerScreen != null) {
             if (!explorerScreen.goUp()) showProjects();
         } else if (libraryScreen != null) onLibraryBack();
-        else if (showingProjects) showHome();
+        else if (showingProjects||dashboard!=0) showHome();
         else super.onBackPressed();
     }
 
@@ -1071,7 +1079,7 @@ public class MainActivity extends Activity
                         if (installed && currentBuild != null) currentBuild.refresh();
                         if (installed && buildToolsScreen != null) buildToolsScreen.refreshReport();
                         if (installed && settingsScreen != null) settingsScreen.refreshReport();
-                        if (installed) DragonStartupCheck.runAsync(getApplicationContext());
+                        if (installed) {DragonSelfCheck.run(getApplicationContext()); DragonStartupCheck.runAsync(getApplicationContext());}
                         new AlertDialog.Builder(MainActivity.this)
                                 .setTitle(installed ? "android.jar установлен" : "Ошибка установки android.jar")
                                 .setMessage(message)
@@ -1114,7 +1122,7 @@ public class MainActivity extends Activity
                         if (installed && currentBuild != null) currentBuild.refresh();
                         if (installed && buildToolsScreen != null) buildToolsScreen.refreshReport();
                         if (installed && settingsScreen != null) settingsScreen.refreshReport();
-                        if (installed) DragonStartupCheck.runAsync(getApplicationContext());
+                        if (installed) {DragonSelfCheck.run(getApplicationContext()); DragonStartupCheck.runAsync(getApplicationContext());}
                         new AlertDialog.Builder(MainActivity.this)
                                 .setTitle(installed ? "Инструменты установлены" : "Ошибка установки ZIP")
                                 .setMessage(message)

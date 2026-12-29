@@ -81,65 +81,9 @@ final class DragonStudio {
     }
     long time(File f){return recent.getLong("open:"+f.getName(),f.lastModified());}
     void opened(File f){recent.edit().putLong("open:"+f.getName(),System.currentTimeMillis()).apply();}
-    View home(ProjectManager manager){
-        LinearLayout page=box(true);page.setBackgroundColor(B);
-        ScrollView scroll=new ScrollView(a);scroll.setVerticalScrollBarEnabled(false);
-        page.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout list=box(true);scroll.addView(list);pad(list,9,6);
-        LinearLayout head=box(false);
-        head.addView(pic(36,62,77,94),d(51),d(54));
-        TextView name=text("CodeBox Dragon",22,T,true);
-        name.setAutoSizeTextTypeUniformWithConfiguration(13,23,1,2);
-        head.addView(name,flex(58));
-        ImageView gear=pic(482,82,52,52);pad(gear,9,9);gear.setContentDescription("Настройки");
-        gear.setOnClickListener(v->a.onSettings());head.addView(gear,d(46),d(46));
-        list.addView(head);
-        ImageView hero=pic(20,168,525,376);hero.setContentDescription("Мои проекты");
-        hero.setAdjustViewBounds(true);hero.setScaleType(ImageView.ScaleType.FIT_XY);
-        int width=a.getResources().getDisplayMetrics().widthPixels-d(18);
-        LinearLayout.LayoutParams heroSize=new LinearLayout.LayoutParams(Math.min(width,d(500)),Math.min(width,d(500))*376/525);
-        heroSize.gravity=Gravity.CENTER_HORIZONTAL;
-        list.addView(hero,heroSize);
-        LinearLayout actions=pair("＋  Создать",v->a.onCreateProject(),"⤓  Импорт ZIP",v->pickNew(),54);
-        actions.getChildAt(2).setOnLongClickListener(v->{pickGitHub();return true;});
-        pad(actions,0,14);list.addView(actions);
-        list.addView(button("+  Проект с макетом · Java / Kotlin",L,v->DragonStarter.choose(a,manager)),-1,d(50));
-        list.addView(button("GitHub  ·  Ветки и сборка",L,v->new DragonRemotePanel(this).open()),-1,d(48));
-        list.addView(button("Обновить инструменты из APK",W,v->refreshTools()),-1,d(46));
-        TextView title=text("Недавние",22,T,true);pad(title,6,6);list.addView(title);
-        try{
-            File[] files=manager.listProjects();
-            Arrays.sort(files,(f,g)->Long.compare(time(g),time(f)));
-            if(files.length==0)list.addView(text("Создайте проект или откройте ZIP",15,T,false),-1,d(64));
-            for(File f:files){
-                LinearLayout row=box(false);row.setBackground(bg(W,14));row.setElevation(d(2));pad(row,7,5);
-                String n=f.getName().toLowerCase(Locale.ROOT);
-                ImageView icon=n.contains("kart")||n.contains("card")?pic(46,935,107,103):
-                    n.contains("safe")||n.contains("pass")||n.contains("vault")?pic(47,1087,104,102):pic(51,790,101,100);
-                row.addView(icon,d(59),d(59));
-                LinearLayout details=box(true);pad(details,10,0);
-                details.addView(text(f.getName(),19,T,true));
-                details.addView(text(android.text.format.DateUtils.getRelativeTimeSpanString(time(f),System.currentTimeMillis(),60000).toString(),14,0xff615772,false));
-                row.addView(details,flex(64));ImageView more=new ImageView(a);
-                more.setImageResource(a.getResources().getIdentifier("dg_more","drawable",a.getPackageName()));
-                more.setColorFilter(V);pad(more,10,10);more.setBackground(bg(0xfff6efff,14));
-                more.setContentDescription("Меню проекта "+f.getName());
-                more.setOnClickListener(v->menu(f));row.addView(more,d(48),d(48));
-                row.setOnClickListener(v->a.onOpenProject(f));
-                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(d(2),d(6),d(2),d(6));list.addView(row,lp);
-            }
-        }catch(IOException e){error(e);}
-        LinearLayout nav=box(false);nav.setBackgroundColor(W);pad(nav,5,5);
-        String[] titles={"Проекты","Библиотека","Настройки"};
-        for(int i=0;i<3;i++){
-            final int k=i;LinearLayout item=box(true);item.setGravity(Gravity.CENTER);
-            if(k==0)item.setBackground(bg(L,12));
-            item.addView(pic(new int[]{82,259,438}[i],1257,50,50),d(29),d(29));
-            item.addView(text(titles[i],13,k==0?V:T,k==0));
-            item.setOnClickListener(v->{if(k==0)scroll.smoothScrollTo(0,0);else if(k==1)a.onLibrary();else a.onSettings();});
-            nav.addView(item,flex(57));
-        }
-        page.addView(nav);enter(list);return page;
+    Bitmap banner;
+    View home(ProjectManager manager,int page){
+        return new DragonHome(this,manager).page(page);
     }
     View menuIcon(final int index,final int ink){
         final Path path=new Path();
@@ -171,7 +115,7 @@ final class DragonStudio {
         new DragonMenu(this,f.getName(),"Мои проекты").project(f,false);
     }
     void error(Exception e){new AlertDialog.Builder(a).setTitle("CodeBox Dragon").setMessage(e.getMessage()==null?e.toString():e.getMessage()).setPositiveButton("Закрыть",null).show();}
-    private void refreshTools(){
+    void refreshTools(){
         new AlertDialog.Builder(a).setTitle("Обновить инструменты?")
           .setMessage("Заменить Android SDK (android.jar), ECJ, D8 и Bundletool версиями из установленного Dragon? Ручные замены этих файлов будут потеряны.")
           .setNegativeButton("Отмена",null).setPositiveButton("Обновить",(dialog,i)->{
@@ -185,11 +129,11 @@ final class DragonStudio {
                             .setMessage(result.details).setPositiveButton("Закрыть",null).show();
                     });
                 }catch(Exception e){a.runOnUiThread(()->{if(!a.isDestroyed())error(e);});}
-                finally{running.set(false);a.runOnUiThread(()->{if(!a.isDestroyed())wait.dismiss();});}
+                finally{running.set(false);DragonSelfCheck.run(a);a.runOnUiThread(()->{if(!a.isDestroyed())wait.dismiss();});}
             },"DragonRefresh").start();
           }).show();
     }
-    private void pickGitHub(){
+    void pickGitHub(){
         LinearLayout form=new LinearLayout(a);
         form.setOrientation(LinearLayout.VERTICAL);
         pad(form,18,6);

@@ -107,6 +107,11 @@ public final class DragonSettingsCenter {
             @Override public void onClick(View v) { runInspection(DragonSettingsDiagnostics.OVERVIEW, token); }
         });
 
+        if(activity instanceof MainActivity){
+            TextView update=action("Обновить инструменты из APK");
+            update.setOnClickListener(v->((MainActivity)activity).studio.refreshTools());
+            add(content,update,12);
+        }
         add(content, label("Разделы", 18, NAVY, true), 23);
         if (isWideWindow()) {
             // On tablets and landscape, cards use two columns without changing
@@ -171,6 +176,7 @@ public final class DragonSettingsCenter {
                 keys.setText("Проверяем ключи…");
                 new Thread(()->{
                     DragonKeys.prepare();
+                    DragonSelfCheck.run(activity);
                     activity.runOnUiThread(()->{
                         if(token!=generation||activity.isDestroyed()||activity.isFinishing())return;
                         keys.setEnabled(true);

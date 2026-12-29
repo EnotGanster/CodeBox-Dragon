@@ -43,8 +43,8 @@ public final class DragonApplication extends Application {
                 if(n>0 && new String(buf,0,n,"UTF-8").contains(":compiler")) return;
             } catch(java.io.IOException ignored) { }
         }
-        new Thread(DragonKeys::prepare, "dragon-signing-init").start();
         startToolchainInitialization();
+        DragonSelfCheck.run(this);
     }
 
     private void startToolchainInitialization() {

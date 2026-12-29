@@ -10,8 +10,8 @@ android {
         applicationId 'com.example.codeboxtest.dragondev15'
         minSdk 26
         targetSdk 28
-        versionCode 50
-        versionName '1.5.0'
+        versionCode 60
+        versionName '1.6.0'
     }
 
     packaging { jniLibs { useLegacyPackaging = true; keepDebugSymbols += ['**/libaapt2.so'] } }

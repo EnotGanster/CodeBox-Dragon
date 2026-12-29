@@ -241,7 +241,7 @@ final class DragonBuildWindow {
     }
     private Dialog viewer;
     private TextView body;
-    private void openLog(){
+    void openLog(){
         viewer=window();
         viewer.setOnDismissListener(new DialogInterface.OnDismissListener(){
             public void onDismiss(DialogInterface d){if(viewer==d){body=null;viewer=null;}}
