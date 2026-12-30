@@ -44,10 +44,10 @@ final class DragonIncremental {
         return name[0];
     }
 
-    private static byte[] api(byte[] code) {
+    private static byte[] api(byte[] code) throws java.security.NoSuchAlgorithmException {
         ClassWriter writer=new ClassWriter(0);
         new ClassReader(code).accept(writer,ClassReader.SKIP_CODE|ClassReader.SKIP_DEBUG|ClassReader.SKIP_FRAMES);
-        return writer.toByteArray();
+        return java.security.MessageDigest.getInstance("SHA-256").digest(writer.toByteArray());
     }
 
     private static List<File> files(File dir) throws IOException {

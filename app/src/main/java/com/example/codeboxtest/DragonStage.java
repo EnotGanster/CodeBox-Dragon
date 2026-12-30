@@ -110,6 +110,7 @@ final class DragonStage {
             String saved=new String(Files.readAllBytes(stamp.toPath()),"UTF-8");
             if(!saved.startsWith(key)) return false;
             if(saved.equals(key+checksum(new File(root,suffix),suffix,dest))) {
+                root.setLastModified(System.currentTimeMillis());
                 log.append("Кэш ").append(suffix).append(": HIT\n");
                 return true;
             }

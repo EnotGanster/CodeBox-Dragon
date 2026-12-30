@@ -101,6 +101,12 @@ public final class DragonApkBuilder {
                         && System.currentTimeMillis()-f.lastModified()>86400000L) deleteWorkingTree(f,0);
             }
             DragonMonitor.gate(app,log);
+            if(app.getCacheDir().getUsableSpace()<256L*1024*1024){
+                try{
+                    long freed=DragonMaintenance.cache(app.getCacheDir(),safeProject.getName(),System.currentTimeMillis()-7*DragonMaintenance.DAY,true);
+                    log.append("Освобождено кэша, КиБ · ").append(freed/1024).append('\n');
+                }catch(IOException ignored){}
+            }
             DragonStage cache = new DragonStage(app.getCacheDir(), safeProject.getName(), log);
             File manifest = new File(safeProject, "app/src/main/AndroidManifest.xml");
             File src = new File(safeProject, "app/src/main/java");

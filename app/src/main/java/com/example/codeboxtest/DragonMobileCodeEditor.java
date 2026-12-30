@@ -318,6 +318,8 @@ public final class DragonMobileCodeEditor {
                 updateStatus();
                 handler.removeCallbacks(highlightTask);
                 handler.postDelayed(highlightTask, 180);
+                handler.removeCallbacks(rescueTask);
+                if(dirty)handler.postDelayed(rescueTask,1500);
             }
         });
         updateStatus();
@@ -332,6 +334,21 @@ public final class DragonMobileCodeEditor {
         });
     }
 
+    private final Runnable rescueTask=new Runnable(){
+        public void run(){
+            if(!released&&dirty)DragonRescue.update(activity.getFilesDir(),project,file,editor.getText().toString());
+        }
+    };
+    private void rescue(){
+        try{
+            String draft=DragonRescue.read(activity.getFilesDir(),project,file);
+            new android.app.AlertDialog.Builder(activity).setTitle("Аварийный черновик")
+                .setMessage(DragonFormat.compare(editor.getText().toString(),draft))
+                .setPositiveButton("Открыть",(d,i)->editor.getText().replace(0,editor.length(),draft))
+                .setNegativeButton("Отмена",null)
+                .setNeutralButton("Удалить копию",(d,i)->DragonRescue.update(activity.getFilesDir(),project,file,null)).show();
+        }catch(IOException ex){notifyShort(ex.getMessage());}
+    }
     String baseFingerprint(){return savedFingerprint;}
     public View getView() { return root; }
     public File getFile() { return file; }
@@ -386,6 +403,7 @@ public final class DragonMobileCodeEditor {
 
     /** Cancels delayed syntax highlighting when this screen is closed. */
     public void release() {
+        handler.removeCallbacks(rescueTask);
         released = true;
         handler.removeCallbacks(highlightTask);
     }
@@ -651,6 +669,8 @@ public final class DragonMobileCodeEditor {
     void persistFile(boolean allowExternalOverwrite) throws IOException {
         String value=editor.getText().toString();
         savedFingerprint=commitDraft(project,file,value,savedFingerprint,allowExternalOverwrite);
+        handler.removeCallbacks(rescueTask);
+        DragonRescue.update(activity.getFilesDir(),project,file,null);
         savedText=value;
         dirty=false;
         savedAt=currentTime();
@@ -798,6 +818,7 @@ public final class DragonMobileCodeEditor {
             addMenuItem(content,"+","Добавить импорт",popup,v->outline(true));
         }
         if(isJava())addMenuItem(content,"●","Точки наблюдения",popup,v->DragonWatch.show(activity,editor,file));
+        addMenuItem(content,"↺","Аварийный черновик",popup,v->rescue());
         addMenuItem(content,"↶","Версии файла",popup,v->versions());
         addMenuItem(content,"⇄","Заменить все в файле",popup,v->DragonSearch.replaceHere(activity,editor));
         addMenuItem(content, "⌕", "Поиск", popup, new View.OnClickListener() {

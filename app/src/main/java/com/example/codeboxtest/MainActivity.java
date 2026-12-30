@@ -90,6 +90,7 @@ public class MainActivity extends Activity
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        ((DragonApplication)getApplication()).startUi();
         studio=new DragonStudio(this);
         if(DragonApplication.launch!=null&&DragonApplication.launch.isSafeMode()){
             manager=new ProjectManager(this);

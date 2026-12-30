@@ -22,7 +22,7 @@ final class DragonRemotePanel {
         EditText f=new EditText(a);f.setHint(hint);f.setSingleLine();f.setSaveEnabled(false);
         form.addView(f,-1,-2);return f;
     }
-    private void label(String title){form.addView(studio.text(title,15,DragonStudio.T,true),-1,studio.d(40));}
+    private void label(String title){form.addView(studio.text(title,15,DragonStudio.T,true),-1,-2);}
     private void action(String title,Runnable run){
         form.addView(studio.button(title,DragonStudio.L,v->run.run()),-1,studio.d(47));
         form.addView(new android.view.View(a),1,studio.d(6));
@@ -42,7 +42,7 @@ final class DragonRemotePanel {
                 T result=call.call();
                 a.runOnUiThread(()->{if(!a.isDestroyed()){wait.dismiss();done.accept(result);}});
             }catch(Exception e){
-                String reason=e instanceof IOException && e.getMessage()!=null && e.getMessage().startsWith("GitHub HTTP")?
+                String reason=e instanceof IOException && e.getMessage()!=null && (e.getMessage().startsWith("GitHub HTTP")||e.getMessage().startsWith("Dragon ·"))?
                     e.getMessage():"Не удалось завершить операцию. Проверьте сеть, путь, ветку и права. Перед повтором проверьте результат на GitHub.";
                 a.runOnUiThread(()->{if(!a.isDestroyed()){wait.dismiss();showText(reason);}});
             }
@@ -53,21 +53,113 @@ final class DragonRemotePanel {
             .setNegativeButton("Отмена",null).setPositiveButton("Подтвердить",(x,i)->fn.run()).create();
         d.getWindow().addFlags(8192);d.show();
     }
-    private void preview(DragonRemote r){
-        String name=value(project),file=value(path),msg=value(message);
-        if(msg.isEmpty()){showText("Введите сообщение коммита");return;}
+    private void compare(DragonRemote r){
+        String local=value(project),key=value(path),msg=value(message);
         work(()->{
-            File root=new ProjectManager(a).findProject(name);
-            File src=new File(root,DragonRemote.source(file));
-            if(!src.getCanonicalFile().equals(src.getAbsoluteFile())||!src.isFile()||src.length()>128*1024)
-                throw new IOException("Недоступный файл");
-            byte[] data=Files.readAllBytes(src.toPath());
-            String content=UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(data)).toString();
-            if(content.indexOf(0)>=0)throw new IOException("Нужен текст");
-            String sha=r.fileSha(file);
-            return (Runnable)()->confirm(sha==null?"Добавить файл?":"Заменить файл целиком?",
-                r.repo+" · "+r.branch+"\n"+file+"\n"+msg+"\nПроверьте, что в тексте нет секретов.\n\n"+content,
-                ()->work(()->r.commit(file,data,msg,sha),this::showText));
+            File root=new ProjectManager(a).findProject(local);
+            File f=DragonMobileCodeEditor.validateFile(root,new File(root,DragonRemote.source(key)));
+            if(f.length()>131072)throw new IOException("Dragon · Файл больше 128 КиБ");
+            byte[] bytes=Files.readAllBytes(f.toPath());
+            String left=DragonMobileCodeEditor.decodeUtf8(bytes,DragonMobileCodeEditor.startsWithBom(bytes));
+            String stamp=DragonMobileCodeEditor.hash(bytes);
+            DragonRemote.Source remote=r.read(key);
+            String right=remote.text.startsWith("\ufeff")?remote.text.substring(1):remote.text;
+            return (Runnable)()->{
+                if(remote.sha!=null&&left.equals(right)){showText("Файлы совпадают");return;}
+                AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle(key)
+                    .setMessage(r.repo+" · "+r.branch+"\n− На устройстве   + На GitHub\n"+DragonFormat.compare(left,right))
+                    .setNegativeButton("Закрыть",null)
+                    .setPositiveButton("Отправить",(d,i)->{
+                        if(msg.isEmpty()){showText("Укажите сообщение коммита");return;}
+                        confirm("Отправить локальный файл?",r.repo+" · "+r.branch+"\n"+key+"\n"+msg+"\n\n"+left,()->work(()->{
+                            if(!stamp.equals(DragonMobileCodeEditor.hash(Files.readAllBytes(DragonMobileCodeEditor.validateFile(root,f).toPath()))))
+                                throw new IOException("Dragon · Файл изменился. Сравните снова");
+                            return r.commit(key,bytes,msg,remote.sha);
+                        },this::showText));
+                    });
+                if(remote.sha!=null)b.setNeutralButton("Получить / объединить",(d,i)->{
+                    EditText merged=new EditText(a);merged.setGravity(android.view.Gravity.TOP);merged.setMinLines(4);merged.setMaxLines(11);
+                    merged.setSaveEnabled(false);merged.setText(right);
+                    AlertDialog edit=new AlertDialog.Builder(a).setTitle("Версия GitHub · можно править").setView(merged)
+                        .setNegativeButton("Отмена",null)
+                        .setNeutralButton("Оставить мою",(x,y)->showText("Локальный файл не изменён"))
+                        .setPositiveButton("Проверить",(x,y)->{
+                            String result=merged.getText().toString();
+                            if(result.equals(left))return;
+                            confirm("Заменить после резервной копии?",key+"\n"+DragonFormat.compare(left,result),()->work(()->{
+                                if(!DragonStudio.running.compareAndSet(false,true))throw new IOException("Dragon · Дождитесь окончания операции");
+                                try{
+                                    if(!remote.sha.equals(r.fileSha(key)))throw new IOException("Dragon · На GitHub новая версия. Сравните снова");
+                                    DragonCheckpoint.create(a.getFilesDir(),root);
+                                    DragonMobileCodeEditor.commitDraft(root,f,result,stamp,false);
+                                    return "Обновлён локальный файл "+key+". Для отправки изменений повторите сравнение.";
+                                }finally{DragonStudio.running.set(false);}
+                            },this::showText));
+                        }).create();
+                    edit.getWindow().addFlags(8192);edit.show();
+                });
+                AlertDialog view=b.create();view.getWindow().addFlags(8192);view.show();
+            };
+        },Runnable::run);
+    }
+    private void artifacts(DragonRemote r){
+        work(()->{
+            org.json.JSONArray items=r.artifacts();
+            java.util.ArrayList<String> labels=new java.util.ArrayList<>(),digests=new java.util.ArrayList<>();
+            java.util.ArrayList<Long> ids=new java.util.ArrayList<>();
+            for(int i=0;i<items.length();i++){
+                org.json.JSONObject item=items.getJSONObject(i);
+                if(item.optBoolean("expired"))continue;
+                long id=item.getLong("id");
+                ids.add(id);digests.add(item.optString("digest",""));
+                labels.add(item.getString("name")+" · #"+id+"\n"+item.optString("created_at")+" · "+(item.optLong("size_in_bytes")/1024)+" КиБ");
+            }
+            return (Runnable)()->{
+                if(ids.isEmpty()){showText("Доступных архивов нет");return;}
+                new AlertDialog.Builder(a).setTitle("Артефакты репозитория · ZIP").setItems(labels.toArray(new String[0]),
+                    (d,i)->work(()->r.artifact(a.getCacheDir(),ids.get(i),digests.get(i)),studio::save)).setNegativeButton("Закрыть",null).show();
+            };
+        },Runnable::run);
+    }
+    private void batch(DragonRemote r){
+        String name=value(project),msg=value(message);
+        if(msg.isEmpty()){showText("Введите сообщение коммита");return;}
+        EditText paths=new EditText(a);paths.setHint("По одному пути в строке");paths.setText(value(path));paths.setMinLines(5);
+        new AlertDialog.Builder(a).setTitle("Исходники для коммита").setView(paths).setNegativeButton("Отмена",null)
+            .setPositiveButton("Сравнить",(dlg,n)->{
+                String entries=paths.getText().toString();
+                work(()->{
+                    DragonRemote.Batch b=new DragonRemote.Batch(new ProjectManager(a).findProject(name),r.head(),entries);
+                    StringBuilder changes=new StringBuilder(r.repo+" · "+r.branch+"\n"+msg+"\n");
+                    for(String key:b.text.keySet()){
+                        DragonRemote.Source old=r.read(key);
+                        changes.append("\n").append(key).append("\n").append(DragonFormat.compare(old.text,b.text.get(key))).append("\n");
+                    }
+                    return (Runnable)()->confirm("Заменить файлы целиком?",changes+"\nПроверьте все файлы на наличие секретов. Большие различия показаны частично.",
+                        ()->work(()->r.push(b,msg),this::showText));
+                },Runnable::run);
+            }).show();
+    }
+    private void publish(DragonRemote r,String tag){
+        String name=value(project);
+        work(()->{
+            DragonRemote.tag(tag);
+            File p=new ProjectManager(a).findProject(name);
+            File apk=new File(a.getFilesDir(),"build-output/"+p.getName()+"/"+p.getName()+"-signed.apk");
+            if(!apk.isFile()||!apk.getAbsoluteFile().equals(apk.getCanonicalFile()))throw new IOException("Dragon · Сначала соберите APK");
+            DragonApkV2Signer.verifySigned(apk);
+            String hash=DragonPatch.hash(apk);
+            return (Runnable)()->confirm("Загрузить APK в черновик?",r.repo+" · "+r.branch+" · "+tag+"\n"+apk.getName()+"\nSHA-256\n"+hash+
+                "\nСверьте локальную сборку с веткой. Публикация потребует отдельного подтверждения.",
+                ()->work(()->r.draft(tag,apk,hash),id->new AlertDialog.Builder(a).setTitle("Черновик загружен")
+                    .setMessage(r.repo+" · "+tag+"\n"+apk.getName())
+                    .setNegativeButton("Оставить черновик",null)
+                    .setNeutralButton("GitHub",(d,i)->{
+                        try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/"+r.repo+"/releases")));}catch(Exception e){studio.error(e);}
+                    })
+                    .setPositiveButton("Опубликовать…",(d,i)->confirm("Опубликовать релиз?",r.repo+" · "+tag+
+                        "\nAPK будет доступен всем читателям репозитория. В открытом репозитории его сможет скачать любой.",
+                        ()->work(()->r.publish(id,tag,hash),this::showText))).show()));
         },Runnable::run);
     }
     void open(){open(null,false);}
@@ -80,6 +172,9 @@ final class DragonRemotePanel {
             String name=value(next);
             confirm("Создать ветку?",r.repo+" · "+r.branch+" → "+name,()->work(()->r.create(name),s->{branch.setText(name);showText(s);}));
         }));
+        action("Удалить выбранную ветку…",()->use(r->work(r::head,sha->
+            confirm("Удалить ветку на GitHub?",r.repo+" · "+r.branch+"\n"+sha+"\nОсновная ветка защищена. Удаление может привести к потере работы.",
+                ()->work(()->r.remove(sha),this::showText)))));
         label("Локальная копия");
         project=field("Имя проекта на телефоне");
         action("Импортировать в новый проект",()->use(r->{
@@ -88,7 +183,8 @@ final class DragonRemotePanel {
             dialog.dismiss();studio.transfer(null,null,name,null,r);
         }));
         path=field("Путь, например app/build.gradle");message=field("Сообщение коммита");
-        action("Просмотреть и отправить файл",()->use(this::preview));
+        action("Сравнить · получить · отправить",()->use(this::compare));
+        action("Несколько файлов · один коммит",()->use(this::batch));
         label("GitHub Actions · Gradle\nСначала загрузите файлы проекта и .github/workflows/dragon-build.yml в репозиторий. Задача использует выбранную ветку.");
         module=field("Модуль");module.setText("app");
         task=new Spinner(a);task.setAdapter(new ArrayAdapter<String>(a,android.R.layout.simple_spinner_dropdown_item,
@@ -113,6 +209,10 @@ final class DragonRemotePanel {
                 Files.copy(in,out.toPath(),java.nio.file.StandardCopyOption.REPLACE_EXISTING);
             }return out;
         },studio::save));
+        action("Скачать артефакт Actions",()->use(this::artifacts));
+        label("Релиз выбранного проекта");
+        EditText tag=field("Новый тег, например v1.0.0");
+        action("Создать черновик с APK",()->use(r->publish(r,value(tag))));
         ScrollView scroll=new ScrollView(a);scroll.addView(form);
         dialog=new AlertDialog.Builder(a).setTitle("GitHub").setView(scroll).setNegativeButton("Закрыть",null).create();
         dialog.getWindow().addFlags(8192);dialog.setOnDismissListener(d->token.getText().clear());dialog.show();

@@ -59,7 +59,7 @@ public final class DragonRecoveryCenter {
         if (BUSY.get()) { Toast.makeText(activity,"Операция Recovery ещё выполняется",Toast.LENGTH_SHORT).show(); return; }
         new AlertDialog.Builder(activity).setTitle("Dragon Recovery · "+project.getName())
                 .setItems(new String[]{"Журнал последнего сбоя","Создать резервную копию",
-                    "Восстановить проект из копии","История исходного файла","Безопасный режим"},
+                    "Восстановить проект из копии","История исходного файла","Безопасный режим","Копии по расписанию","Перенос проекта · ZIP"},
                     new DialogInterface.OnClickListener() {
                         @Override public void onClick(DialogInterface d,int i) {
                             switch(i) {
@@ -68,6 +68,8 @@ public final class DragonRecoveryCenter {
                                 case 2: run(ARCHIVES,null,null,null); break;
                                 case 3: choosePath(); break;
                                 case 4: safe(); break;
+                                case 5: if(activity instanceof MainActivity)DragonBackupJob.settings((MainActivity)activity);break;
+                                case 6: if(activity instanceof MainActivity)((MainActivity)activity).studio.save(project);break;
                                 default: break;
                             }
                         }
@@ -102,7 +104,7 @@ public final class DragonRecoveryCenter {
         final EditText input=new EditText(activity); input.setSingleLine(true);
         input.setHint("app/src/main/AndroidManifest.xml");
         new AlertDialog.Builder(activity).setTitle("История файла").setView(input)
-                .setMessage("Путь относительно корня текущего проекта. История создаётся вручную; редактор пока не подключён.")
+                .setMessage("Путь относительно корня текущего проекта. Ручные версии сохраняются здесь. Автоматические доступны в меню редактора.")
                 .setNegativeButton("Назад",back()).setPositiveButton("Открыть",new DialogInterface.OnClickListener(){
                     @Override public void onClick(DialogInterface d,int w) {
                         final String path=input.getText().toString().trim();
@@ -177,7 +179,7 @@ public final class DragonRecoveryCenter {
                 final File[] files=(File[])value;
                 if(files.length==0) { info("Резервные копии","Сначала создайте копию в этом центре."); return; }
                 String[] labels=new String[files.length];
-                for(int i=0;i<files.length;i++) labels[i]=files[i].getName();
+                for(int i=0;i<files.length;i++) labels[i]=date(files[i].lastModified())+" · "+files[i].getName();
                 new AlertDialog.Builder(activity).setTitle("Выберите копию").setItems(labels,new DialogInterface.OnClickListener(){
                     @Override public void onClick(DialogInterface d,int i) { restoreName(files[i]); }
                 }).setNegativeButton("Назад",back()).show(); break;
