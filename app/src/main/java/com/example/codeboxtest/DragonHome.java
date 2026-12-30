@@ -142,7 +142,7 @@ final class DragonHome {
         LinearLayout header=s.box(false);
         header.addView(s.pic(36,62,77,94),d(40),d(46));gap(header,6);
         header.addView(label("CodeBox Dragon",22,T,true),s.flex(54));
-        TextView version=s.text("3.0.5",13,V,true);version.setGravity(Gravity.CENTER);version.setBackground(s.bg(L,10));
+        TextView version=s.text("3.0.9",13,V,true);version.setGravity(Gravity.CENTER);version.setBackground(s.bg(L,10));
         header.addView(version,d(52),d(30));list.addView(header);
         ImageView hero=new ImageView(a);hero.setScaleType(ImageView.ScaleType.CENTER_CROP);
         hero.setBackground(s.bg(L,18));hero.setClipToOutline(true);hero.setContentDescription("Мои проекты");

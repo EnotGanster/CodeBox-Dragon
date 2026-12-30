@@ -35,6 +35,9 @@ final class DragonChanges {
         File f=new File(files,"last-build-"+project.getName()+".txt");
         if(!Files.isRegularFile(f.toPath(),LinkOption.NOFOLLOW_LINKS)||f.length()>4194304)throw new IOException("Нет доступного журнала. Сначала выполните сборку.");
         String body=new String(Files.readAllBytes(f.toPath()),"UTF-8");
+        return cleanReport(files,body);
+    }
+    static String cleanReport(File files,String body){
         if(body.length()>12000)body=body.substring(0,3000)+"\n…\n"+body.substring(body.length()-9000);
         StringBuilder clean=new StringBuilder();
         for(String line:body.split("\n")){

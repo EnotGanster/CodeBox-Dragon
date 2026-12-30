@@ -28,6 +28,53 @@ final class DragonAI {
     String token="",endpoint;
     AlertDialog dialog;
     DragonChanges pending;
+    static final int SPEECH=30907;
+    CheckBox include;
+    String key(String kind){return kind+":"+root.getName();}
+    void record(String event){
+        String k=key("events");
+        String time=new java.text.SimpleDateFormat("dd.MM HH:mm",Locale.ROOT).format(new Date());
+        prefs.edit().putString(k,DragonCycle.append(prefs.getString(k,""),time+" · "+event)).apply();
+    }
+    String withNotes(String text){
+        String notes=include.isChecked()?prefs.getString(key("notes"),""):"";
+        return notes.isEmpty()?text:text+"\nЗаметка проекта · "+notes;
+    }
+    void memory(){
+        ScrollView panel=new ScrollView(a);
+        LinearLayout layout=s.box(true);s.pad(layout,14,8);panel.addView(layout);
+        EditText note=new EditText(a);note.setHint("Цель, ограничения, решения · до 1200 знаков");
+        note.setSaveEnabled(false);note.setText(prefs.getString(key("notes"),""));layout.addView(note);
+        TextView journal=new TextView(a);journal.setText("Последние 40 событий\n"+prefs.getString(key("events"),""));
+        journal.setTextIsSelectable(true);layout.addView(journal);
+        AlertDialog box=new AlertDialog.Builder(a).setTitle("Память · "+root.getName())
+            .setMessage("Локально по имени проекта. В запрос включается только отмеченная заметка.")
+            .setView(panel).setNegativeButton("Закрыть",null)
+            .setNeutralButton("Стереть",(x,i)->new AlertDialog.Builder(a).setMessage("Удалить заметку и журнал проекта?")
+                .setNegativeButton("Нет",null).setPositiveButton("Удалить",(y,j)->{
+                    prefs.edit().remove(key("notes")).remove(key("events")).apply();include.setChecked(false);
+                }).show())
+            .setPositiveButton("Сохранить",null).create();
+        box.getWindow().addFlags(8192);box.show();
+        box.getButton(-1).setOnClickListener(v->{
+            String value=note.getText().toString().trim();
+            if(value.length()>1200||DragonChanges.SECRET.matcher(value).find()){note.setError("Проверьте длину и уберите возможные секреты");return;}
+            prefs.edit().putString(key("notes"),value).apply();box.dismiss();
+        });
+    }
+    void speak(){
+        Intent speech=new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE,"ru-RU")
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT,"Задача для Dragon");
+        try{a.speechTarget=this;a.startActivityForResult(speech,SPEECH);}
+        catch(RuntimeException e){a.speechTarget=null;fail("Распознавание речи недоступно. Используйте ввод с клавиатуры.");}
+    }
+    void transcript(ArrayList<String> words){
+        if(words==null||words.isEmpty()||words.get(0)==null)return;
+        if(question.length()>0)question.append(" ");
+        question.append(words.get(0));question.requestFocus();
+    }
     DragonAI(MainActivity a,File p){
         this.a=a;s=a.studio;root=p;
         prefs=a.getSharedPreferences("dragon-ai-v1",0);endpoint=prefs.getString("url","");
@@ -39,6 +86,11 @@ final class DragonAI {
         log=new CheckBox(a);log.setText("Приложить последний журнал");body.addView(log);
         question=new EditText(a);question.setHint("Что нужно изменить?");question.setMaxLines(6);
         question.setSaveEnabled(false);body.addView(question,-1,-2);
+        button("Продиктовать задачу",this::speak);
+        button("Память и журнал проекта",this::memory);
+        include=new CheckBox(a);include.setText("Приложить заметку проекта");body.addView(include);
+        button("Сборка с проверкой правок",()->new DragonPilot(this,false).begin());
+        button("Автопилот · Java",()->new DragonPilot(this,true).begin());
         body.addView(s.button("Отправить в Dragon AI",DragonStudio.V,v->prepare(false)),-1,s.d(50));
         button("Предложить исправление по журналу",()->{
             log.setChecked(true);
@@ -62,7 +114,7 @@ final class DragonAI {
         dialog=new AlertDialog.Builder(a).setTitle("Dragon AI · "+root.getName()).setView(scroll)
             .setNegativeButton("Закрыть",null).setNeutralButton("Очистить",null).create();
         dialog.getWindow().addFlags(8192);
-        dialog.setOnDismissListener(d->{token="";pending=null;history.clear();});
+        dialog.setOnDismissListener(d->{if(a.speechTarget==this)a.speechTarget=null;token="";pending=null;history.clear();});
         dialog.show();
         dialog.getButton(-3).setOnClickListener(v->{history.clear();pending=null;chat.setText("");question.setText("");});
     }
@@ -137,7 +189,7 @@ final class DragonAI {
     }
     void prepare(boolean manual){
         if(!manual&&token.isEmpty()){settings();return;}
-        String prompt=question.getText().toString().trim();
+        String prompt=withNotes(question.getText().toString().trim());
         if(prompt.isEmpty()||prompt.length()>4000){fail("Введите вопрос до 4000 символов");return;}
         boolean attach=log.isChecked();
         List<String> paths=new ArrayList<>(selected),turns=new ArrayList<>(history);
@@ -183,6 +235,7 @@ final class DragonAI {
             String answer=obj.getString("answer");
             JSONArray edits=obj.getJSONArray("edits");
             if(edits.length()>12||answer.length()>12000)throw new IOException("Слишком большой ответ");
+            record("Получен ответ · правок "+edits.length());
             history.add("Вы · "+prompt);history.add("Dragon AI · "+answer);
             while(history.size()>6)history.subList(0,2).clear();
             chat.setText(String.join("\n\n",history));question.setText("");scroll.post(()->scroll.fullScroll(View.FOCUS_UP));
@@ -196,6 +249,9 @@ final class DragonAI {
         }catch(Exception e){fail(e instanceof IOException?e.getMessage():"Проверьте формат JSON. Нужны answer и edits.");}
     }
     static void review(MainActivity a,DragonChanges batch,Runnable close){
+        review(a,batch,close,null);
+    }
+    static void review(MainActivity a,DragonChanges batch,Runnable close,Runnable rebuild){
         StringBuilder details=new StringBuilder(batch.diff());
         for(Map.Entry<String,DragonChanges.Source> e:batch.sources.entrySet()){
             DragonChanges.Source src=e.getValue();
@@ -209,14 +265,15 @@ final class DragonAI {
                 new Thread(()->{
                     try{
                         File copy=batch.apply(a.getFilesDir());
+                        DragonStudio.running.set(false);
                         a.runOnUiThread(()->{
                             if(a.isDestroyed()||a.isFinishing())return;
-                            wait.dismiss();close.run();
+                            wait.dismiss();if(rebuild!=null){rebuild.run();return;}close.run();
                             new AlertDialog.Builder(a).setTitle("Изменения сохранены").setMessage("Резервная копия\n"+copy.getName())
                                 .setNegativeButton("Закрыть",null).setPositiveButton("Собрать APK",(x,y)->a.studio.openBuild(batch.root,null,false)).show();
                         });
-                    }catch(Exception e){a.runOnUiThread(()->{if(!a.isDestroyed()){wait.dismiss();a.studio.error(e);}});}
-                    finally{DragonStudio.running.set(false);}
+                    }catch(Exception e){DragonStudio.running.set(false);a.runOnUiThread(()->{if(!a.isDestroyed()){wait.dismiss();a.studio.error(e);}});}
+
                 },"DragonApply").start();
             }).create();
         preview.getWindow().addFlags(8192);preview.show();

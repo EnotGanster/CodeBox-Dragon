@@ -182,13 +182,20 @@ final class DragonBuildWindow {
             try{click(id);}catch(Exception e){toast(e.toString());}
         }});
     }
+    interface Completion {void done(boolean ok,boolean interrupted,String report);}
+    private Completion once;
+    void runCycle(Completion listener){
+        once=listener;
+        show(null);
+        start(false,java.util.Collections.singletonList(project.getName()));
+    }
     void show(Boolean autoStart){
         a.currentBuild=this;
         dialog.setOnDismissListener(d->{if(a.currentBuild==this)a.currentBuild=null;
             if(tablet!=null&&a.dashboardVisible()&&!a.isDestroyed())a.homePage(0);});
         dialog.show();
         if(autoStart!=null)start(autoStart);
-        else restoreReport();
+        else if(once==null)restoreReport();
     }
     private File lastFile(){return new File(a.getFilesDir(),"last-build-"+project.getName()+".txt");}
     private void restoreReport(){
@@ -544,7 +551,7 @@ final class DragonBuildWindow {
     }
     private void start(final boolean bundle,final java.util.List<String> plan,
                        final java.util.List<String> expected){
-        if(!DragonStudio.running.compareAndSet(false,true)){toast("Сборка уже выполняется");return;}
+        if(!DragonStudio.running.compareAndSet(false,true)){once=null;toast("Сборка уже выполняется");return;}
         aab=bundle;stages.clear();stopQueue=false;startedAt=android.os.SystemClock.elapsedRealtime();summary="";
         busy=true;dialog.setCancelable(false);enable(actions,false);actions.setAlpha(.60f);
         priorOrientation=a.getRequestedOrientation();
@@ -675,6 +682,7 @@ final class DragonBuildWindow {
             report.append("Ошибка сохранения очереди. Проверьте список перед повтором. ").append(e).append('\n');
         } finally { DragonStudio.running.set(false); }
         final boolean ok=!storageError && completed==plan.size();
+        final boolean interrupted=storageError||stopQueue;
         final boolean paused=stopQueue && !storageError && !ok;
         if(paused)report.append("Очередь остановлена. Проверьте оставшиеся задания в очереди.\n");
         if(!paused && !ok && !storageError && (plan.size()>1 || !expected.isEmpty()))
@@ -691,6 +699,15 @@ final class DragonBuildWindow {
                 status.setTextColor(ok?(tablet==null?-1:tablet.fg):DragonLog.RED);update(ok?100:bar.getProgress());refresh();
                 if(viewer!=null&&viewer.isShowing())render();
                 try{a.setRequestedOrientation(priorOrientation);}catch(RuntimeException ignored){}
+                Completion listener=once;
+                once=null;
+                if(listener!=null&&dialog.isShowing()){
+                    if(!ok&&!interrupted){
+                        if(viewer!=null)viewer.dismiss();
+                        dialog.dismiss();
+                    }
+                    listener.done(ok,interrupted,report.toString());
+                }
             }});
     }
 }

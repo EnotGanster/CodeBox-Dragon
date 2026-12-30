@@ -491,8 +491,16 @@ public class MainActivity extends Activity
         } catch (Exception e) { showError("Ошибка выбора ZIP", e); }
     }
 
+    DragonAI speechTarget;
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if(requestCode==DragonAI.SPEECH){
+            DragonAI target=speechTarget;
+            speechTarget=null;
+            if(target!=null&&target.dialog.isShowing()&&resultCode==RESULT_OK&&data!=null)
+                target.transcript(data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS));
+            return;
+        }
         if(requestCode==DragonMobileCodeEditor.REQUEST_TXT || requestCode==DragonMobileCodeEditor.REQUEST_EXPORT){
             if(mobileEditor!=null && resultCode==RESULT_OK && data!=null)mobileEditor.receiveDocument(requestCode,data.getData());
             return;
