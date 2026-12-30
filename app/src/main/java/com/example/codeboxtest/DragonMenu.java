@@ -74,6 +74,8 @@ final class DragonMenu {
     void project(File f,boolean inside){
         if(inside)row("Проверить проект","check",()->a.onCheckProject(f));
         else row("Открыть","open",()->a.onOpenProject(f));
+        row("Dragon AI · чат и исправления","code",()->new DragonAI(a,f).open(false));
+        row("Dragon Bridge · GitHub","tools",()->new DragonRemotePanel(s).open(f.getName(),false));
         row("Собрать APK / AAB","build",()->s.build(f,null));
         row("Целостность проекта","check",()->DragonControl.audit(a,f));
         row("Зависимости Gradle","library",()->DragonCatalog.inspect(a,f));

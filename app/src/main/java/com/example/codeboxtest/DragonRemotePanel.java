@@ -121,6 +121,55 @@ final class DragonRemotePanel {
             };
         },Runnable::run);
     }
+    private void bridge(DragonRemote r){
+        String name=value(project);
+        work(()->{
+            File root=new ProjectManager(a).findProject(name);
+            java.util.List<String> options=DragonChanges.files(root);
+            options.removeIf(key->{try{DragonRemote.source(key);return false;}catch(IOException e){return true;}});
+            return (Runnable)()->{
+                java.util.Set<String> selection=new java.util.LinkedHashSet<>();
+                String pref="bridge:"+name+":"+r.repo+":"+r.branch;
+                android.content.SharedPreferences prefs=a.getSharedPreferences("dragon-bridge",0);
+                selection.addAll(prefs.getStringSet(pref,java.util.Collections.emptySet()));
+                DragonAI.chooseFiles(a,options,selection,()->{
+                    if(selection.isEmpty())return;
+                    prefs.edit().putStringSet(pref,new java.util.HashSet<>(selection)).apply();
+                    work(()->{
+                        String head=r.head();
+                        DragonChanges plan=new DragonChanges(root,selection);
+                        for(String key:selection){
+                            DragonRemote.Source file=r.readAt(key,head);
+                            if(file.sha==null)throw new IOException("Dragon · В ветке нет файла "+key);
+                            plan.set(key,file.text.startsWith("\ufeff")?file.text.substring(1):file.text);
+                        }
+                        if(!head.equals(r.head()))throw new IOException("Dragon · Ветка обновилась, повторите синхронизацию");
+                        return (Runnable)()->{
+                            if(plan.diff().isEmpty()){showText("Файлы совпадают · "+head.substring(0,8));return;}
+                            confirm("Получить изменения?",r.repo+" · "+r.branch+" · "+head.substring(0,8)+
+                                "\nСравните локальные файлы (−) с GitHub (+). При конфликте используйте объединение одного файла.\n\n"+plan.diff(),
+                                ()->DragonAI.review(studio.a,plan,dialog::dismiss));
+                        };
+                    },Runnable::run);
+                });
+            };
+        },Runnable::run);
+    }
+    private void sendLog(DragonRemote r){
+        String name=value(project);
+        work(()->{
+            File root=new ProjectManager(a).findProject(name);
+            r.requirePrivate();
+            String key="dragon-reports/"+root.getName()+"-last.md";
+            String sha=r.fileSha(key);
+            String report="# Dragon · "+root.getName()+"\n\n"+DragonChanges.report(a.getFilesDir(),root);
+            return (Runnable)()->confirm("Записать журнал в закрытый репозиторий?",r.repo+" · "+r.branch+"\n"+key+
+                "\nПроверьте текст. Отчёт станет доступен читателям репозитория и останется в истории Git.\n\n"+report,()->work(()->{
+                    r.requirePrivate();
+                    return r.commit(key,report.getBytes(UTF_8),"Dragon · отчёт сборки "+name,sha);
+                },this::showText));
+        },Runnable::run);
+    }
     private void batch(DragonRemote r){
         String name=value(project),msg=value(message);
         if(msg.isEmpty()){showText("Введите сообщение коммита");return;}
@@ -177,6 +226,8 @@ final class DragonRemotePanel {
                 ()->work(()->r.remove(sha),this::showText)))));
         label("Локальная копия");
         project=field("Имя проекта на телефоне");
+        action("Bridge · получить файлы ветки",()->use(this::bridge));
+        action("Bridge · отправить журнал",()->use(this::sendLog));
         action("Импортировать в новый проект",()->use(r->{
             String name=value(project);
             if(name.isEmpty()){showText("Укажите имя нового проекта");return;}

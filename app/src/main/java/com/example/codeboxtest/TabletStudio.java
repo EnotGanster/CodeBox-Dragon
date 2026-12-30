@@ -106,7 +106,7 @@ final class TabletStudio {
             new int[]{dark?0xff19112e:0xfff4eaff,dark?0xaa16122d:0x88f6edff,0x00000000,0x00000000}));
         hero.addView(shade,-1,-1);
         LinearLayout caption=box(true,0,18);caption.setGravity(Gravity.CENTER_VERTICAL);
-        caption.addView(text(last==null?"TABLET STUDIO   2.9 RC":"ПОСЛЕДНИЙ ПРОЕКТ",12,fg,true),-1,d(28));
+        caption.addView(text(last==null?"TABLET STUDIO   3.0.5":"ПОСЛЕДНИЙ ПРОЕКТ",12,fg,true),-1,d(28));
         TextView name=text(last==null?"Dragon":last.getName(),34,fg,true);
         name.setAutoSizeTextTypeUniformWithConfiguration(17,34,1,2);
         caption.addView(name,-1,d(53));gap(caption,10);

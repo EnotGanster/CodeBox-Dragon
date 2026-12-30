@@ -29,7 +29,7 @@ final class DragonRemote {
     }
     static String source(String path)throws IOException {
         if(path.equals(".github/workflows/dragon-build.yml"))return path;
-        if(!path.matches("([A-Za-z0-9_-]+/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*[.](java|kt|kts|xml|gradle|md|pro)") ||
+        if(!path.matches("([A-Za-z0-9_-]+/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*[.](java|kt|kts|xml|gradle|md|pro|toml)") ||
             path.contains("..") || path.length()>400)throw new IOException("Укажите путь исходного файла относительно корня проекта");
         return path;
     }
@@ -136,8 +136,14 @@ final class DragonRemote {
         final String sha,text;
         Source(String sha,String text){this.sha=sha;this.text=text;}
     }
-    Source read(String path)throws Exception{
-        String raw=api("/contents/"+source(path)+"?ref="+branch,"GET",null,true);
+    void requirePrivate()throws Exception{
+        if(!"private".equals(new JSONObject(get("")).optString("visibility")))
+            throw new IOException("Dragon · Журнал можно отправить только в приватный репозиторий");
+    }
+    Source read(String path)throws Exception{return readAt(path,branch);}
+    Source readAt(String path,String ref)throws Exception{
+        checkBranch(ref);
+        String raw=api("/contents/"+source(path)+"?ref="+ref,"GET",null,true);
         if(raw==null)return new Source(null,"");
         JSONObject obj=new JSONObject(raw);
         if(!"file".equals(obj.getString("type"))||obj.getInt("size")>131072||!"base64".equals(obj.getString("encoding")))

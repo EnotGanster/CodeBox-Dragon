@@ -27,7 +27,7 @@ final class DragonControl {
             "\nDEX · "+(DragonWorkPolicy.pause(info.availMem>>20,info.lowMemory,heat)?"ожидание охлаждения или памяти":"до "+workers+" потоков");
     }
     static void open(MainActivity a){
-        new AlertDialog.Builder(a).setTitle("Обслуживание · 2.9").setMessage(status(a))
+        new AlertDialog.Builder(a).setTitle("Обслуживание · 3.0.5").setMessage(status(a))
             .setNegativeButton("Закрыть",null).setPositiveButton("Параметры",(d,i)->menu(a)).show();
     }
     static void menu(MainActivity a){

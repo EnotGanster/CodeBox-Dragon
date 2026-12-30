@@ -1,0 +1,6 @@
+{$DRAGON_DOMAIN} {
+    request_body {
+        max_size 185KB
+    }
+    reverse_proxy dragon:8787
+}
