@@ -81,30 +81,41 @@ final class DragonAI {
         scroll=new ScrollView(a);body=s.box(true);s.pad(body,14,8);scroll.addView(body);
         chat=label("Выберите файлы или задайте вопрос. Данные отправляются только после просмотра.",16);
         chat.setTextIsSelectable(true);
+        chat.setBackground(s.bg(DragonStudio.L,18));s.pad(chat,13,12);
+        section("Контекст");
         files=label("Файлы не выбраны",14);
         button("Выбрать исходники",this::choose);
         log=new CheckBox(a);log.setText("Приложить последний журнал");body.addView(log);
-        question=new EditText(a);question.setHint("Что нужно изменить?");question.setMaxLines(6);
-        question.setSaveEnabled(false);body.addView(question,-1,-2);
-        button("Продиктовать задачу",this::speak);
         button("Память и журнал проекта",this::memory);
         include=new CheckBox(a);include.setText("Приложить заметку проекта");body.addView(include);
+        section("Задача");
+        question=new EditText(a);question.setHint("Что нужно изменить?");question.setMaxLines(6);
+        question.setBackground(s.bg(0xffefedf7,16));s.pad(question,12,12);
+        question.setMinLines(2);question.setTextColor(DragonStudio.T);
+        question.setSaveEnabled(false);body.addView(question,-1,-2);
+        button("Продиктовать задачу",this::speak);
+        body.addView(new Space(a),1,s.d(6));
+        body.addView(s.button("Отправить в Dragon AI",DragonStudio.V,v->prepare(false)),-1,s.d(50));
+        section("Сборка и диагностика");
         button("Сборка с проверкой правок",()->new DragonPilot(this,false).begin());
         button("Автопилот · Java",()->new DragonPilot(this,true).begin());
-        body.addView(s.button("Отправить в Dragon AI",DragonStudio.V,v->prepare(false)),-1,s.d(50));
-        button("Предложить исправление по журналу",()->{
+        button("Исправить по журналу",()->{
             log.setChecked(true);
             question.setText("Найди первопричину ошибки сборки и предложи минимальную правку в выбранных файлах. Если данных мало, попроси конкретный файл.");
             prepare(false);
         });
         button("Подключить сервер",this::settings);
-        label("Через обычный чат · без сервера",14);
+        section("Чат без сервера");
         button("1. Скопировать запрос",()->prepare(true));
         button("2. Вставить ответ JSON",this::paste);
         button("GitHub · Dragon Bridge",()->{dialog.dismiss();new DragonRemotePanel(s).open(root.getName(),false);});
     }
     TextView label(String msg,int size){
         TextView v=new TextView(a);v.setText(msg);v.setTextSize(size);s.pad(v,4,8);body.addView(v,-1,-2);return v;
+    }
+    void section(String title){
+        TextView heading=label(title,17);heading.setTextColor(DragonStudio.T);
+        heading.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);s.pad(heading,4,12);
     }
     void button(String text,Runnable r){
         body.addView(new Space(a),1,s.d(5));body.addView(s.button(text,DragonStudio.L,v->r.run()),-1,s.d(48));
@@ -171,21 +182,26 @@ final class DragonAI {
             }).create();d.getWindow().addFlags(8192);d.show();
     }
     static String request(String host,String token,String json)throws IOException{
+        return request(host,token,json,new DragonExchange());
+    }
+    static String request(String host,String token,String json,DragonExchange exchange)throws IOException{
         HttpsURLConnection c=(HttpsURLConnection)url(host).openConnection();
         try{
+            exchange.bind(c);
             c.setInstanceFollowRedirects(false);c.setUseCaches(false);c.setConnectTimeout(15000);c.setReadTimeout(125000);
             c.setRequestMethod("POST");c.setDoOutput(true);
             c.setRequestProperty("Authorization","Bearer "+token);c.setRequestProperty("Content-Type","application/json");
             byte[] bytes=json.getBytes(UTF_8);c.setFixedLengthStreamingMode(bytes.length);
-            try(OutputStream out=c.getOutputStream()){out.write(bytes);}
+            try(OutputStream out=c.getOutputStream()){exchange.check();out.write(bytes);}
             int status=c.getResponseCode();
             if(status!=200)throw new IOException("Сервер Dragon · HTTP "+status+(status==401?" · Проверьте код доступа":status==429?" · Исчерпан лимит запросов":""));
             try(InputStream in=c.getInputStream();ByteArrayOutputStream buf=new ByteArrayOutputStream()){
                 byte[] b=new byte[8192];int n;
                 while((n=in.read(b))!=-1){if(buf.size()+n>196608)throw new IOException("Слишком большой ответ");buf.write(b,0,n);}
+                exchange.check();
                 return buf.toString("UTF-8");
             }
-        }finally{c.disconnect();}
+        }finally{exchange.release();c.disconnect();}
     }
     void prepare(boolean manual){
         if(!manual&&token.isEmpty()){settings();return;}
@@ -264,15 +280,16 @@ final class DragonAI {
                 DragonProgress wait=DragonProgress.open(a,"Сохранение проекта");
                 new Thread(()->{
                     try{
-                        File copy=batch.apply(a.getFilesDir());
-                        DragonStudio.running.set(false);
+                        File copy;
+                        try{copy=batch.apply(a.getFilesDir());}
+                        finally{DragonStudio.running.set(false);}
                         a.runOnUiThread(()->{
                             if(a.isDestroyed()||a.isFinishing())return;
                             wait.dismiss();if(rebuild!=null){rebuild.run();return;}close.run();
                             new AlertDialog.Builder(a).setTitle("Изменения сохранены").setMessage("Резервная копия\n"+copy.getName())
                                 .setNegativeButton("Закрыть",null).setPositiveButton("Собрать APK",(x,y)->a.studio.openBuild(batch.root,null,false)).show();
                         });
-                    }catch(Exception e){DragonStudio.running.set(false);a.runOnUiThread(()->{if(!a.isDestroyed()){wait.dismiss();a.studio.error(e);}});}
+                    }catch(Exception e){a.runOnUiThread(()->{if(!a.isDestroyed()){wait.dismiss();a.studio.error(e);}});}
 
                 },"DragonApply").start();
             }).create();

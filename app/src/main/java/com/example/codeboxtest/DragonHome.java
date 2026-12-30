@@ -20,8 +20,8 @@ final class DragonHome {
     private final TabletStudio tablet;
     private int MUTED=0xff675e76;
     private int W=DragonStudio.W,T=DragonStudio.T,V=DragonStudio.V,B=DragonStudio.B,L=DragonStudio.L;
-    private static final int PROJECTS=1,CREATE=2,BUILDS=3,LOGS=4,SELECT=5;
-    private static final String[] titles={"Главная","Мои проекты","Создать и импорт","Готовые сборки","Журнал сборок","Выберите проект"};
+    private static final int PROJECTS=1,CREATE=2,BUILDS=3,LOGS=4,SELECT=5,AI=6;
+    private static final String[] titles={"Главная","Мои проекты","Создать и импорт","Готовые сборки","Журнал сборок","Выберите проект","Dragon AI · проект"};
     DragonHome(DragonStudio studio,ProjectManager projects){
         s=studio;a=s.a;manager=projects;
         tablet=DragonTabletLayout.isTabletWindow(a)?new TabletStudio(s,false):null;
@@ -37,9 +37,9 @@ final class DragonHome {
     private void go(int screen){a.homePage(screen);}
     private void gap(LinearLayout parent,int x){parent.addView(new View(a),d(x),d(x));}
     private void card(View v,int color,int radius){
-        GradientDrawable shape=s.bg(color,radius);
-        if(color==W)shape.setStroke(1,tablet==null?0xffe8e1f1:tablet.edge);
-        v.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x267534ca),shape,null));
+        GradientDrawable shape=color==V?s.primary(21):s.bg(color,Math.max(radius,19));
+        if(color==W)shape.setStroke(1,tablet==null?0xffe5e1f3:tablet.edge);
+        v.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(color==V?0x44ffffff:0x267534ca),shape,null));
         if(color==W)v.setElevation(d(1));
     }
     private TextView label(String caption,int sp,int color,boolean bold){
@@ -81,6 +81,8 @@ final class DragonHome {
                 case 7:lines(c,2,11,12,2,22,11,22,21,15,21,15,15,9,15,9,21,2,21,2,11);break;
                 case 8:lines(c,7,7,2,12,7,17);lines(c,17,7,22,12,17,17);lines(c,14,4,10,20);break;
                 case 9:lines(c,12,2,12,16);lines(c,6,10,12,16,18,10);lines(c,2,16,2,21,22,21,22,16);break;
+                case 14:lines(c,10,2,12.7f,9.3f,20,12,12.7f,14.7f,10,22,7.3f,14.7f,0,12,7.3f,9.3f,10,2);
+                    lines(c,20,1,20,7);lines(c,17,4,23,4);break;
                 case 11:lines(c,5,3,21,12,5,21,5,3);break;
                 case 12:c.drawCircle(12,12,10,pen);c.drawArc(5,5,19,19,90,180,true,pen);break;
                 case 10:c.drawCircle(6,5,3,pen);c.drawCircle(6,19,3,pen);c.drawCircle(18,5,3,pen);lines(c,6,8,6,16);lines(c,18,8,18,11,6,15);break;
@@ -99,7 +101,7 @@ final class DragonHome {
         v.setOnClickListener(x->fn.run());return v;
     }
     private LinearLayout row(LinearLayout parent,String title,String detail,int icon,Runnable click){
-        LinearLayout v=s.box(false);card(v,W,14);s.pad(v,10,6);
+        LinearLayout v=s.box(false);card(v,W,14);s.pad(v,9,8);
         if(icon>=0)v.addView(new Glyph(icon,V),d(32),d(32));
         LinearLayout words=s.box(true);s.pad(words,8,0);
         words.addView(label(title,16,T,true),-1,d(24));
@@ -115,8 +117,16 @@ final class DragonHome {
         else{
             LinearLayout head=s.box(false);
             TextView back=s.button("←",B,v->go(0));back.setTextColor(T);back.setContentDescription("На главную");
-            head.addView(back,d(46),d(48));head.addView(label(titles[section],22,T,true),s.flex(56));list.addView(head);
-            if(section==CREATE)create();
+            head.addView(back,d(48),d(48));head.addView(label(titles[section],22,T,true),s.flex(56));list.addView(head);
+            if(section==AI){
+                note("Выберите проект для чата, проверки сборки или автопилота.");
+                load(items->{
+                    if(items.isEmpty())row(list,"Создать или импортировать","Сначала добавьте проект",4,()->go(CREATE));
+                    for(DragonDashboard.Item item:DragonDashboard.filter(items,"",false,false,this::star))
+                        row(list,item.file.getName(),item.kotlin?"Kotlin · чат":"Чат и исправления",14,()->new DragonAI(a,item.file).open(false));
+                });
+            }
+            else if(section==CREATE)create();
             else if(section==PROJECTS)projects();
             else outputs(section);
         }
@@ -125,55 +135,80 @@ final class DragonHome {
             shell.addView(root,new LinearLayout.LayoutParams(0,-1,1));
             s.enter(list);return shell;
         }
-        LinearLayout nav=s.box(false);nav.setBackgroundColor(W);s.pad(nav,5,4);
+        LinearLayout nav=s.box(false);nav.setBackground(s.bg(W,26));nav.setElevation(d(4));s.pad(nav,6,6);
         String[] tabs={"Главная","Библиотека","Настройки"};
         for(int i=0;i<3;i++){
             final int k=i;
-            LinearLayout item=s.box(true);item.setGravity(Gravity.CENTER);card(item,i==0?L:W,13);
+            LinearLayout item=s.box(true);item.setGravity(Gravity.CENTER);if(i==0)card(item,L,18);else item.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x206241cf),null,s.bg(W,18)));
             item.addView(i==0?new Glyph(7,V):i==1?new Glyph(5,T):s.menuIcon(1,T),d(27),d(27));
             TextView t=label(tabs[i],13,i==0?V:T,i==0);t.setGravity(Gravity.CENTER);item.addView(t,-1,d(20));
             item.setOnClickListener(v->{if(k==0){if(section==0)scroll.smoothScrollTo(0,0);else go(0);}
                 else if(k==1)a.onLibrary();else a.onSettings();});
             nav.addView(item,s.flex(54));
         }
-        root.addView(nav);s.enter(list);return root;
+        LinearLayout.LayoutParams dock=new LinearLayout.LayoutParams(-1,-2);dock.setMargins(d(10),d(4),d(10),d(9));root.addView(nav,dock);s.enter(list);return root;
     }
     private void home(){
         LinearLayout header=s.box(false);
-        header.addView(s.pic(36,62,77,94),d(40),d(46));gap(header,6);
-        header.addView(label("CodeBox Dragon",22,T,true),s.flex(54));
-        TextView version=s.text("3.0.9",13,V,true);version.setGravity(Gravity.CENTER);version.setBackground(s.bg(L,10));
-        header.addView(version,d(52),d(30));list.addView(header);
-        ImageView hero=new ImageView(a);hero.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        hero.setBackground(s.bg(L,18));hero.setClipToOutline(true);hero.setContentDescription("Мои проекты");
-        hero.setOnClickListener(v->go(PROJECTS));
+        header.addView(s.pic(36,62,77,94),d(36),d(42));gap(header,8);
+        header.addView(label("CodeBox Dragon",22,T,true),s.flex(60));
+        TextView version=label("3.1.1",13,V,true);
+        version.setGravity(Gravity.CENTER);version.setBackground(s.bg(L,16));
+        header.addView(version,d(54),d(30));list.addView(header);
+        FrameLayout hero=new FrameLayout(a);
+        hero.setBackground(s.primary(26));hero.setClipToOutline(true);
+        ImageView image=new ImageView(a);hero.addView(image,-1,-1);
         int width=Math.min(d(560),a.getResources().getDisplayMetrics().widthPixels-d(24));
-        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,width*5/8);
-        size.gravity=Gravity.CENTER_HORIZONTAL;list.addView(hero,size);
-        hero.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
-            int height=(r-l)*5/8;
-            if(height>0 && size.height!=height){size.height=height;v.post(v::requestLayout);}
-        });
-        Bitmap cached=s.banner;
-        if(cached!=null)hero.setImageBitmap(cached);
-        else new Thread(()->{
-            try(InputStream in=a.getAssets().open("home.jpg")){
-                BitmapFactory.Options opts=new BitmapFactory.Options();opts.inSampleSize=width<900?2:1;
-                Bitmap b=BitmapFactory.decodeStream(in,null,opts);
-                a.runOnUiThread(()->{if(!a.isDestroyed()){s.banner=b;hero.setImageBitmap(b);}});
-            }catch(IOException ignored){}
-        },"DragonArtwork").start();
-        gap(list,9);
-        healthCard();
-        gap(list,9);
+        DragonArtwork.show(image,false,width);
+        View shade=new View(a);
+        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
+            new int[]{0xf0141039,0x5a211749,0x00151036}));
+        hero.addView(shade,-1,-1);
+        LinearLayout lower=s.box(false);s.pad(lower,16,14);
+        LinearLayout words=s.box(true);
+        TextView count=label("Открыть проекты",13,0xfff0eaff,false);
+        words.addView(count,-1,d(21));
+        words.addView(label("Мои проекты",25,Color.WHITE,true),-1,d(34));
+        lower.addView(words,s.flex(56));
+        TextView arrow=label("→",23,Color.WHITE,true);
+        arrow.setGravity(Gravity.CENTER);arrow.setBackground(s.bg(0x40ffffff,21));
+        lower.addView(arrow,d(42),d(42));
+        hero.addView(lower,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+        hero.setForeground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x44ffffff),null,s.bg(W,26)));
+        hero.setOnClickListener(v->go(PROJECTS));
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(-1,d(DragonDashboard.heroHeight(DragonTabletLayout.widthDp(a)-24)));
+        list.addView(hero,size);
+        gap(list,12);
         LinearLayout actions=s.box(false);
-        actions.addView(tile("Мои проекты",3,V,W,()->go(PROJECTS)),s.flex(78));gap(actions,8);
-        actions.addView(tile("Создать\nи импорт",4,L,0xff430978,()->go(CREATE)),s.flex(78));list.addView(actions);
-        resumeCard();
+        actions.addView(tile("Создать и импорт",4,V,W,()->go(CREATE)),s.flex(80));gap(actions,10);
+        actions.addView(tile("Dragon AI",14,L,0xff49329c,()->go(AI)),s.flex(80));list.addView(actions);
+        gap(list,12);healthCard();
+        LinearLayout recent=s.box(true);list.addView(recent);
         heading("Быстрый доступ");
         LinearLayout quick=s.box(false);
-        quick.addView(shortcut("Сборки",5,BUILDS),s.flex(56));gap(quick,8);
+        quick.addView(shortcut("Сборки",5,BUILDS),s.flex(56));gap(quick,10);
         quick.addView(shortcut("Журнал",6,LOGS),s.flex(56));list.addView(quick);gap(list,10);
+        load(items->{
+            count.setText(items.isEmpty()?"Проектов пока нет":"Всего проектов · "+items.size());
+            if(items.isEmpty())return;
+            File project=DragonDashboard.filter(items,"",false,false,f->false).get(0).file;
+            File file=new File(project,s.recent.getString("file:"+project.getName(),""));
+            recent.addView(label("Продолжить",18,T,true),-1,d(46));
+            row(recent,project.getName(),file.isFile()?file.getName():"Открыть проект",8,()->{
+                if(file.isFile())a.resumeSource(project,file);else a.onOpenProject(project);
+            });
+        });
+    }
+    static final java.util.concurrent.ExecutorService loader=java.util.concurrent.Executors.newSingleThreadExecutor();
+    private void load(java.util.function.Consumer<List<DragonDashboard.Item>> ready){
+        scroll.post(()->loader.execute(()->{
+            try{
+                List<DragonDashboard.Item> items=DragonDashboard.index(manager.listProjects(),s::time);
+                a.runOnUiThread(()->{if(scroll.isAttachedToWindow()&&!a.isDestroyed())ready.accept(items);});
+            }catch(IOException e){
+                a.runOnUiThread(()->{if(scroll.isAttachedToWindow()&&!a.isDestroyed())note("Не удалось прочитать проекты. "+e.getMessage());});
+            }
+        }));
     }
     private View shortcut(String title,int kind,int section){
         LinearLayout item=s.box(false);card(item,W,14);s.pad(item,10,0);
@@ -246,20 +281,6 @@ final class DragonHome {
         });
         dialog.show();
     }
-    private void resumeCard(){
-        try{
-            File[] files=manager.listProjects();
-            if(files.length==0)return;
-            Arrays.sort(files,(x,y)->Long.compare(s.time(y),s.time(x)));
-            File project=files[0];
-            String path=s.recent.getString("file:"+project.getName(),"");
-            File file=new File(project,path);
-            heading("Продолжить");
-            row(list,project.getName(),file.isFile()?file.getName():"Открыть проект",8,()->{
-                if(file.isFile())a.resumeSource(project,file);else a.onOpenProject(project);
-            });
-        }catch(IOException e){note("Не удалось загрузить проекты. "+e.getMessage());}
-    }
     private void create(){
         heading("Новый проект");
         row(list,"Пустой проект","Java",4,a::onCreateProject);
@@ -281,48 +302,42 @@ final class DragonHome {
         LinearLayout order=s.box(false);TextView sort=s.button("",W,null),direction=s.button("",L,null);
         sort.setTextColor(T);direction.setTextColor(T);order.addView(sort,s.flex(48));gap(order,6);order.addView(direction,d(52),d(48));list.addView(order);gap(list,9);
         LinearLayout results=s.box(true);list.addView(results);
+        TextView loading=s.text("Загружаем проекты…",15,MUTED,false);results.addView(loading);
+        load(index->{
         Runnable render=new Runnable(){public void run(){
             boolean name=s.recent.getBoolean("alpha",false),flip=s.recent.getBoolean("flip",false);
             sort.setText(name?"По названию":"По дате открытия");direction.setText(flip?"↑":"↓");
             direction.setContentDescription("Изменить порядок сортировки");
             results.removeAllViews();
-            try{
-                File[] files=manager.listProjects();
-                Arrays.sort(files,(x,y)->{
-                    int cmp=Boolean.compare(star(y),star(x));if(cmp!=0)return cmp;
-                    int by=name?x.getName().compareToIgnoreCase(y.getName()):Long.compare(s.time(y),s.time(x));
-                    return flip?-by:by;
-                });
-                String filter=input.getText().toString().trim().toLowerCase(Locale.ROOT);
-                for(File f:files){
-                    String n=f.getName().toLowerCase(Locale.ROOT);
-                    if(!n.contains(filter))continue;
-                    String lang=new File(f,".dragon-kotlin").exists()?"Kotlin · ":"";
-                    String date=android.text.format.DateUtils.getRelativeTimeSpanString(s.time(f),System.currentTimeMillis(),60000).toString();
+            for(DragonDashboard.Item item:DragonDashboard.filter(index,input.getText().toString(),name,flip,DragonHome.this::star)){
+                    File f=item.file;
+                    String n=item.key;
+                    String lang=item.kotlin?"Kotlin · ":"";
+                    String date=android.text.format.DateUtils.getRelativeTimeSpanString(item.time,System.currentTimeMillis(),60000).toString();
                     LinearLayout r=row(results,f.getName(),lang+date,-1,()->a.onOpenProject(f));
                     ImageView image=n.contains("kart")||n.contains("card")?s.pic(46,935,107,103):
                         n.contains("safe")||n.contains("pass")||n.contains("vault")?s.pic(47,1087,104,102):s.pic(51,790,101,100);
-                    r.addView(image,0,new LinearLayout.LayoutParams(d(41),d(41)));
+                    r.addView(image,0,new LinearLayout.LayoutParams(d(36),d(36)));
                     TextView fav=s.button(star(f)?"★":"☆",W,v->{
                         s.recent.edit().putBoolean("star:"+f.getName(),!star(f)).apply();
                         run();
                     });
                     fav.setTextColor(star(f)?V:MUTED);fav.setContentDescription("Избранное · "+f.getName());
-                    r.addView(fav,d(42),d(48));
+                    r.addView(fav,d(48),d(48));
                     TextView more=s.button("⋮",W,v->s.menu(f));more.setTextColor(T);more.setContentDescription("Меню проекта "+f.getName());
-                    r.addView(more,d(42),d(48));
+                    r.addView(more,d(48),d(48));
                 }
-                if(results.getChildCount()==0)results.addView(s.text(files.length==0?"Проектов пока нет":"Ничего не найдено",15,MUTED,false));
-            }catch(IOException e){s.error(e);}
+                if(results.getChildCount()==0)results.addView(s.text(index.isEmpty()?"Проектов пока нет":"Ничего не найдено",15,MUTED,false));
         }};
         sort.setOnClickListener(v->{s.recent.edit().putBoolean("alpha",!s.recent.getBoolean("alpha",false)).apply();render.run();});
         direction.setOnClickListener(v->{s.recent.edit().putBoolean("flip",!s.recent.getBoolean("flip",false)).apply();render.run();});
         input.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence c,int i,int n,int h){}
             public void onTextChanged(CharSequence c,int i,int n,int h){}
-            public void afterTextChanged(Editable e){render.run();}
+            public void afterTextChanged(Editable e){input.removeCallbacks(render);input.postDelayed(render,120);}
         });
         render.run();
+        });
     }
     private void outputs(int screen){
         int count=0;

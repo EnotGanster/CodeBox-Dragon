@@ -19,11 +19,11 @@ final class TabletStudio {
     TabletStudio(DragonStudio studio,boolean work){
         s=studio;a=s.a;wide=DragonTabletLayout.isWideWindow(a);
         int m=mode(a);dark=m>=2||m==0&&work;
-        bg=m==3?Color.BLACK:dark?0xff0e1020:0xfff7f5fc;
+        bg=m==3?Color.BLACK:dark?0xff0e1020:DragonStudio.B;
         panel=m==3?0xff101014:dark?0xff191b31:Color.WHITE;
         fg=dark?0xfff4f2ff:0xff201733;muted=dark?0xffbebbd6:0xff625b76;
-        tint=dark?0xff342556:0xffede4ff;accent=dark?0xffd2adff:0xff662aba;
-        primary=dark?0xff7638cd:0xff6926be;ok=dark?0xff6de3b1:0xff116e48;
+        tint=dark?0xff342556:DragonStudio.L;accent=dark?0xffd2adff:0xff662aba;
+        primary=dark?0xff7638cd:DragonStudio.V;ok=dark?0xff6de3b1:0xff116e48;
         edge=dark?0xff343450:0xffe5def0;
     }
     int d(int n){return s.d(n);}
@@ -33,7 +33,7 @@ final class TabletStudio {
         b.setBackgroundColor(color);s.pad(b,padding,padding);return b;
     }
     LinearLayout card(){
-        LinearLayout c=box(true,panel,15);GradientDrawable g=s.bg(panel,18);
+        LinearLayout c=box(true,panel,15);GradientDrawable g=s.bg(panel,23);
         g.setStroke(d(1),edge);c.setBackground(g);return c;
     }
     void gap(LinearLayout p,int n){p.addView(new View(a),d(n),d(n));}
@@ -45,16 +45,8 @@ final class TabletStudio {
         v.setTextColor(main?Color.WHITE:accent);v.setTooltipText(str);
         v.setFocusable(true);return v;
     }
-    private static Bitmap art;
     void paint(ImageView v){
-        v.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        if(art!=null){v.setImageBitmap(art);return;}
-        new Thread(()->{
-            try(InputStream in=a.getAssets().open("tablet.png")){
-                Bitmap b=BitmapFactory.decodeStream(in);
-                a.runOnUiThread(()->{if(!a.isDestroyed()){art=b;v.setImageBitmap(b);}});
-            }catch(IOException ignored){}
-        },"TabletArt").start();
+        DragonArtwork.show(v,true,a.getResources().getDisplayMetrics().widthPixels);
     }
     void theme(){
         new AlertDialog.Builder(a).setTitle("Оформление планшета")
@@ -88,7 +80,9 @@ final class TabletStudio {
         LinearLayout bar=box(false,panel,10);
         TextView title=text("CodeBox Dragon",22,fg,true);title.setAutoSizeTextTypeUniformWithConfiguration(14,22,1,2);
         bar.addView(title,s.flex(48));bar.addView(button("＋ Создать",true,()->a.homePage(2)),d(116),d(48));
-        gap(bar,8);bar.addView(button("Импорт ZIP",false,s::pickNew),d(126),d(48));body.addView(bar);
+        gap(bar,8);
+        if(wide){bar.addView(button("Импорт ZIP",false,s::pickNew),d(126),d(48));gap(bar,8);}
+        bar.addView(button("Dragon AI",false,()->a.homePage(6)),d(112),d(48));body.addView(bar);
         ScrollView scroll=new ScrollView(a);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout columns=box(!wide,bg,14);columns.setGravity(Gravity.TOP);scroll.addView(columns);
         LinearLayout left=box(true,bg,0),right=box(true,bg,0);
@@ -96,18 +90,39 @@ final class TabletStudio {
             columns.addView(left,new LinearLayout.LayoutParams(0,-2,1.55f));gap(columns,14);
             columns.addView(right,new LinearLayout.LayoutParams(0,-2,1));
         }else{columns.addView(left,-1,-2);gap(columns,14);columns.addView(right,-1,-2);}
-        File[] files;
-        try{files=manager.listProjects();}catch(IOException e){s.error(e);files=new File[0];}
-        Arrays.sort(files,(x,y)->Long.compare(s.time(y),s.time(x)));
+        TextView loading=text("Загружаем проекты…",16,muted,false);
+        left.addView(loading,-1,d(52));
+        root.post(()->DragonHome.loader.execute(()->{
+            try{
+                File[] files=manager.listProjects();
+                Arrays.sort(files,(x,y)->Long.compare(s.time(y),s.time(x)));
+                File newest=null,owner=null;
+                for(File f:files)for(String ext:new String[]{"apk","aab"}){
+                    File x=new File(new File(new File(a.getFilesDir(),"build-output"),f.getName()),f.getName()+"-signed."+ext);
+                    try{if(x.isFile()&&x.length()>0&&x.equals(x.getCanonicalFile())&&(newest==null||x.lastModified()>newest.lastModified())){newest=x;owner=f;}}catch(IOException ignored){}
+                }
+                final File pkg=newest,project=owner;
+                a.runOnUiThread(()->{
+                    if(a.isDestroyed()||!root.isAttachedToWindow())return;
+                    left.removeView(loading);
+                    dashboard(home,files,left,right,pkg,project);
+                });
+            }catch(IOException e){a.runOnUiThread(()->{
+                if(root.isAttachedToWindow())loading.setText("Не удалось прочитать проекты");
+            });}
+        }));
+        s.enter(columns);return root;
+    }
+    private void dashboard(DragonHome home,File[] files,LinearLayout left,LinearLayout right,File pkg,File project){
         File last=files.length==0?null:files[0];
-        FrameLayout hero=new FrameLayout(a);hero.setBackground(s.bg(tint,19));hero.setClipToOutline(true);
+        FrameLayout hero=new FrameLayout(a);hero.setBackground(s.bg(tint,26));hero.setClipToOutline(true);
         ImageView image=new ImageView(a);paint(image);hero.addView(image,-1,-1);
         View shade=new View(a);shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-            new int[]{dark?0xff19112e:0xfff4eaff,dark?0xaa16122d:0x88f6edff,0x00000000,0x00000000}));
+            new int[]{0xff20133f,0xcb33205e,0x40311a54,0x00311a54}));
         hero.addView(shade,-1,-1);
         LinearLayout caption=box(true,0,18);caption.setGravity(Gravity.CENTER_VERTICAL);
-        caption.addView(text(last==null?"TABLET STUDIO   3.0.9":"ПОСЛЕДНИЙ ПРОЕКТ",12,fg,true),-1,d(28));
-        TextView name=text(last==null?"Dragon":last.getName(),34,fg,true);
+        caption.addView(text(last==null?"DRAGON   /   3.1.1":"ПОСЛЕДНИЙ ПРОЕКТ",12,Color.WHITE,true),-1,d(28));
+        TextView name=text(last==null?"Dragon":last.getName(),34,Color.WHITE,true);
         name.setAutoSizeTextTypeUniformWithConfiguration(17,34,1,2);
         caption.addView(name,-1,d(53));gap(caption,10);
         caption.addView(button(last==null?"Начать  →":"Продолжить  →",true,()->{
@@ -120,7 +135,7 @@ final class TabletStudio {
         h.addView(button("Все  ·  "+files.length,false,()->a.homePage(1)),d(100),d(48));left.addView(h);
         if(last==null)left.addView(button("Импортировать из GitHub",false,s::pickGitHub),-1,d(52));
         for(int i=0;i<Math.min(DragonTabletLayout.widthDp(a)>=1200?9:6,files.length);i++){
-            File f=files[i];LinearLayout row=box(false,panel,8);row.setBackground(s.bg(panel,14));
+            File f=files[i];LinearLayout row=box(false,panel,8);row.setBackground(s.bg(panel,19));
             String n=f.getName().toLowerCase(Locale.ROOT);
             row.addView(n.contains("kart")||n.contains("card")?s.pic(46,935,107,103):
                 n.contains("safe")?s.pic(47,1087,104,102):s.pic(51,790,101,100),d(44),d(44));gap(row,12);
@@ -132,6 +147,7 @@ final class TabletStudio {
             TextView more=button("⋮",false,()->s.menu(f));more.setContentDescription("Меню "+f.getName());
             row.addView(more,d(48),d(48));left.addView(row);gap(left,8);
         }
+        if(!wide){right.addView(button("Импорт ZIP",false,s::pickNew),-1,d(48));gap(right,12);}
         LinearLayout health=card();right.addView(health);
         health.setOnClickListener(v->home.diagnostics());
         DragonSelfCheck.bind(health,()->{
@@ -150,12 +166,6 @@ final class TabletStudio {
         });
         gap(right,14);LinearLayout out=card();right.addView(out);
         out.addView(text("Последняя сборка",19,fg,true),-1,d(36));
-        File newest=null,owner=null;
-        for(File f:files)for(String ext:new String[]{"apk","aab"}){
-            File x=new File(new File(new File(a.getFilesDir(),"build-output"),f.getName()),f.getName()+"-signed."+ext);
-            try{if(x.isFile()&&x.length()>0&&x.equals(x.getCanonicalFile())&&(newest==null||x.lastModified()>newest.lastModified())){newest=x;owner=f;}}catch(IOException ignored){}
-        }
-        final File pkg=newest,project=owner;
         if(pkg!=null){
             out.addView(text(pkg.getName(),16,accent,true),-1,d(32));
             out.addView(text(android.text.format.DateFormat.format("dd.MM  HH:mm",pkg.lastModified())+
@@ -164,7 +174,6 @@ final class TabletStudio {
             gap(out,8);out.addView(button("Экспорт",false,()->s.save(pkg)),-1,d(48));
         }else out.addView(button(last==null?"Создать проект":"Собрать проект",true,()->a.homePage(last==null?2:5)),-1,d(48));
         gap(right,12);right.addView(button("Библиотека",false,a::onLibrary),-1,d(48));
-        s.enter(columns);return root;
     }
     int ink(int level){return level==0?ok:level==1?(dark?0xffffca77:0xff995000):level==2?(dark?0xffff909f:0xffb01936):accent;}
     View editor(File f,DragonPhoneTabWorkspace w){

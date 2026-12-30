@@ -28,7 +28,7 @@ final class DragonMenu {
         header.addView(close,s.d(48),s.d(48));body.addView(header,-1,-2);
         ScrollView scroll=new ScrollView(a);
         scroll.addView(body,-1,-2);scroll.setVerticalScrollBarEnabled(false);
-        scroll.setBackground(s.bg(W,22));scroll.setClipToOutline(true);
+        scroll.setBackground(s.bg(W,26));scroll.setClipToOutline(true);
         dialog.setContentView(scroll);
         dialog.setCanceledOnTouchOutside(true);
     }
@@ -50,7 +50,7 @@ final class DragonMenu {
         LinearLayout row=s.box(false);
         row.setMinimumHeight(s.d(56));s.pad(row,10,9);
         row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x20650ccd),
-                s.bg(i<0?L:fills[i],16),null));
+                i==1?s.primary(18):s.bg(i<0?0xfff4f2fc:fills[i],18),null));
         View glyph=i<0?icon(id,ink,0xbfffffff):s.menuIcon(i,ink);
         if(i!=1)row.addView(glyph,s.d(36),s.d(36));
         TextView name=s.text(title,15,ink,true);
@@ -68,7 +68,7 @@ final class DragonMenu {
         dialog.show();
         int width=a.getWindow().getDecorView().getWidth();
         if(width<=0)width=a.getResources().getDisplayMetrics().widthPixels;
-        w.setLayout(Math.min(s.d(320),width-s.d(26)),-2);
+        w.setLayout(Math.min(s.d(404),width-s.d(26)),-2);
         s.enter(body);
     }
     void project(File f,boolean inside){

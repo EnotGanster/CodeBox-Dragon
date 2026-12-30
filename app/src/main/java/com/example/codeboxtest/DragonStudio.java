@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class DragonStudio {
     final MainActivity a;
     final SharedPreferences recent;
-    static final int V=0xff680dcc,L=0xffebdfff,T=0xff1b1233,W=0xffffffff,B=0xfffbf9ff;
+    static final int V=0xff6241cf,L=0xffeae5ff,T=0xff211c39,W=0xffffffff,B=0xfff6f5fc;
     static final int SAVE=7031, IMPORT=7032;
     static final AtomicBoolean running=new AtomicBoolean();
     String pending;
@@ -45,16 +45,22 @@ final class DragonStudio {
         if(bold)t.setTypeface(Typeface.DEFAULT_BOLD);
         return t;
     }
+    GradientDrawable primary(int radius){
+        GradientDrawable g=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            new int[]{0xff7145dc,0xff5635bf,0xff4438ae});
+        g.setCornerRadius(d(radius));return g;
+    }
     TextView button(String s,int color,View.OnClickListener click){
         TextView t=text(s,17,color==V?W:color==L?0xff430978:T,true);
         t.setGravity(Gravity.CENTER);pad(t,5,0);
         t.setAutoSizeTextTypeUniformWithConfiguration(11,17,1,2);
-        t.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x387734d2),bg(color,11),null));
+        t.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(color==V?0x44ffffff:0x287734d2),color==V?primary(17):bg(color,17),null));
         t.setOnClickListener(click);return t;
     }
     void enter(View v){
-        v.setAlpha(0);v.setTranslationY(d(11));
-        v.animate().alpha(1).translationY(0).setDuration(230).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        if(!android.animation.ValueAnimator.areAnimatorsEnabled())return;
+        v.setAlpha(.3f);v.setTranslationY(d(7));
+        v.animate().alpha(1).translationY(0).setDuration(190).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     }
     // Decode only the illustration or icon needed from the approved artwork.
     private final android.util.LruCache<String,Bitmap> pictures=new android.util.LruCache<>(12);
@@ -81,7 +87,7 @@ final class DragonStudio {
     }
     long time(File f){return recent.getLong("open:"+f.getName(),f.lastModified());}
     void opened(File f){recent.edit().putLong("open:"+f.getName(),System.currentTimeMillis()).apply();}
-    Bitmap banner;
+
     View home(ProjectManager manager,int page){
         if(page==0&&DragonTabletLayout.isTabletWindow(a))return new TabletStudio(this,false).home(new DragonHome(this,manager),manager);
         return new DragonHome(this,manager).page(page);

@@ -13,9 +13,9 @@ import java.io.*;
 import java.util.Locale;
 
 final class DragonBuildWindow {
-    private int BG=0xff0e1221,CARD=0xff1b2034;
-    private static final int GRAY=0xff3d4962,
-        BLUE=0xff216ab7,VIOLET=0xff6746d4,PURPLE=0xff5641a9,TEAL=0xff29736d,
+    private int BG=0xff111225,CARD=0xff1e2039;
+    private static final int GRAY=0xff3e4265,
+        BLUE=0xff3455b3,VIOLET=0xff6241cf,PURPLE=0xff5641a9,TEAL=0xff146c65,
         STEEL=0xff2e5b77,GREEN=0xff6bebb2,MUTED=0xffc4cce1;
     private final MainActivity a;
     private final File project;
@@ -36,12 +36,13 @@ final class DragonBuildWindow {
     private final StudioStages stages=new StudioStages();
     private final TextView[] stageRows=new TextView[5];
     private TextView tail,artifact;
+    private LinearLayout phoneDetails;
     private ImageView artwork;
     private android.animation.ObjectAnimator glow;
     private boolean aab;
     private void setupStudio(){
         FrameLayout header=new FrameLayout(a);
-        header.setBackground(bg(CARD,16));header.setClipToOutline(true);
+        header.setBackground(bg(CARD,21));header.setClipToOutline(true);
         artwork=new ImageView(a);tablet.paint(artwork);header.addView(artwork,-1,-1);
         View shade=new View(a);shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
             new int[]{0xff21163b,0xdd291849,0x22291849}));header.addView(shade,-1,-1);
@@ -58,6 +59,20 @@ final class DragonBuildWindow {
     }
     private void showStages(){
         LinearLayout group=card();
+        if(tablet==null){
+            TextView toggle=text("Этапы и журнал  ▾",15,-1,true);
+            toggle.setMinHeight(dp(48));toggle.setGravity(Gravity.CENTER_VERTICAL);
+            group.addView(toggle,-1,-2);
+            LinearLayout details=column();phoneDetails=details;details.setVisibility(View.GONE);
+            group.addView(details,-1,-2);
+            toggle.setOnClickListener(v->{
+                boolean open=details.getVisibility()!=View.VISIBLE;
+                details.setVisibility(open?View.VISIBLE:View.GONE);
+                toggle.setText(open?"Этапы и журнал  ▴":"Этапы и журнал  ▾");
+                if(open)refreshStages();
+            });
+            group=details;
+        }
         for(int i=0;i<5;i++){
             stageRows[i]=text("",15,MUTED,true);
             stageRows[i].setMinHeight(dp(40));stageRows[i].setGravity(Gravity.CENTER_VERTICAL);
@@ -65,20 +80,21 @@ final class DragonBuildWindow {
         }
         tail=text("",13,MUTED,false);tail.setTypeface(Typeface.MONOSPACE);
         tail.setMaxLines(5);tail.setGravity(Gravity.BOTTOM);
-        tail.setOnClickListener(v->openLog());card().addView(tail,-1,-2);
+        tail.setOnClickListener(v->openLog());group.addView(tail,-1,-2);
     }
     private void refreshStages(){
-        if(tablet==null)return;
+        if(phoneDetails!=null&&phoneDetails.getVisibility()==View.GONE)return;
         for(int i=0;i<5;i++){
             boolean live=stages.active==i,bad=stages.failed==i;
             long millis=live?android.os.SystemClock.elapsedRealtime()-stages.since:stages.times[i];
             stageRows[i].setText((bad?"!    ":live?"▶   ":millis<0?"○   ":"✓   ")+StudioStages.names[i]+
                 (millis<0?"    —":String.format(Locale.getDefault(),"    %.2f с",millis/1000d)));
-            stageRows[i].setTextColor(bad?tablet.ink(2):live?tablet.accent:millis<0?tablet.muted:tablet.ok);
+            stageRows[i].setTextColor(tablet==null?(bad?DragonLog.RED:live?0xffc6b4ff:millis<0?MUTED:GREEN):(bad?tablet.ink(2):live?tablet.accent:millis<0?tablet.muted:tablet.ok));
         }
         tail.setText("ЖУРНАЛ\n"+log.text.substring(Math.max(0,log.text.length()-154)).trim());
+        if(tablet==null)return;
         artifact.setText(project.getName()+(startedAt!=0||phase.equals("SUCCEEDED")||phase.equals("FAILED")?(aab?"  /  AAB":"  /  APK"):""));
-        if(startedAt!=0&&!glow.isStarted())glow.start();
+        if(startedAt!=0&&!glow.isStarted()&&android.animation.ValueAnimator.areAnimatorsEnabled())glow.start();
         if(startedAt==0&&glow.isStarted()){glow.cancel();artwork.setAlpha(1f);}
     }
     DragonBuildWindow(MainActivity host,File folder,boolean extras){
@@ -108,16 +124,17 @@ final class DragonBuildWindow {
         bar=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);bar.setProgressTintList(android.content.res.ColorStateList.valueOf(tablet==null?0xff00de8c:tablet.ok));
         card.addView(bar,-1,dp(14));
-        if(tablet!=null)showStages();
+        showStages();
         sdk=text("",14,GREEN,false);card().addView(sdk);
         actions=column();commands.addView(actions,-1,-2);
         pair(actions,"Собрать APK",VIOLET,1,"Собрать AAB",BLUE,2);
         pair(actions,"Очередь APK",STEEL,18,"Очередь AAB",STEEL,19);
         pair(actions,"Установить APK",TEAL,3,"Запустить",STEEL,4);
         button(actions,"Проверить собранный APK",TEAL,17);
-        button(actions,"Установить android.jar",TEAL,5);
-        button(actions,"Установить инструменты из ZIP",STEEL,6);
+
         button(actions,"Сохранить APK / AAB",PURPLE,7);
+        button(actions,"Установить android.jar",GRAY,5);
+        button(actions,"Установить инструменты из ZIP",GRAY,6);
         button(commands,"Dragon AI · разбор сборки",VIOLET,21);
         button(commands,"Dragon Doctor",TEAL,20);
         button(commands,"Открыть полный журнал",PURPLE,8);
@@ -150,7 +167,7 @@ final class DragonBuildWindow {
         GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(radius));return g;
     }
     private LinearLayout card(){
-        LinearLayout c=column();c.setBackground(bg(CARD,16));c.setPadding(dp(14),dp(10),dp(14),dp(10));
+        LinearLayout c=column();c.setBackground(bg(CARD,21));c.setPadding(dp(14),dp(10),dp(14),dp(10));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(9);stageColumn.addView(c,lp);return c;
     }
     private TextView text(String s,int size,int color,boolean bold){
@@ -170,7 +187,7 @@ final class DragonBuildWindow {
         b.setPadding(dp(6),dp(8),dp(6),dp(8));
         b.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE);
         b.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE);
-        b.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x44ffffff),bg(color,12),null));
+        b.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x44ffffff),color==VIOLET?a.studio.primary(16):bg(color,16),null));
         boolean line=parent.getOrientation()==LinearLayout.HORIZONTAL;
         boolean paired=line&&id!=0&&id!=12;
         LinearLayout.LayoutParams lp=paired?new LinearLayout.LayoutParams(0,-1,1f):new LinearLayout.LayoutParams(line?-2:-1,-2);
@@ -356,7 +373,7 @@ final class DragonBuildWindow {
         DragonQueueService.update(s);
         a.runOnUiThread(new Runnable(){public void run(){
             if(!dialog.isShowing()||!busy)return;
-            if(tablet!=null){
+            {
                 stages.event(s,android.os.SystemClock.elapsedRealtime());
                 if(s.startsWith("Проект ")||s.startsWith("Повтор с одним"))bar.setProgress(3);
             }

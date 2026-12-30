@@ -15,9 +15,10 @@ final class DragonPilot {
     private DragonChanges approved;
     private final String goal;
     private final boolean auto;
-    private boolean active(){return !cycle.stopped&&!a.isDestroyed()&&!a.isFinishing()&&ui.dialog.isShowing();}
+    private final int generation;
+    private boolean active(){return generation==a.backgroundGeneration&&!cycle.stopped&&!a.isDestroyed()&&!a.isFinishing()&&ui.dialog.isShowing();}
     DragonPilot(DragonAI owner,boolean auto){
-        ui=owner;a=ui.a;this.auto=auto;
+        ui=owner;a=ui.a;generation=a.backgroundGeneration;this.auto=auto;
         paths=new ArrayList<>(ui.selected);
         goal=ui.withNotes(ui.question.getText().toString().trim());
     }
@@ -80,6 +81,7 @@ final class DragonPilot {
             cycle.verify(approved,batch);
             String json=payload(batch,log);
             return (Runnable)()->{
+                if(!active())return;
                 if(auto){send(batch,json);return;}
                 AlertDialog d=new AlertDialog.Builder(a).setTitle("Проверить запрос · "+cycle.attempts+"/2")
                     .setMessage(json).setNegativeButton("Стоп",null)
@@ -91,12 +93,21 @@ final class DragonPilot {
     void send(DragonChanges batch,String json){
         if(!active())return;
         String host=ui.endpoint,token=ui.token;
+        DragonExchange exchange=new DragonExchange();
         AlertDialog wait=new AlertDialog.Builder(a).setTitle("Dragon AI · "+cycle.attempts+"/2")
             .setMessage("Анализ ошибки. Остановка отменит применение ответа.")
-            .setCancelable(false).setNegativeButton("Стоп",(x,i)->ui.record(cycle.stop("Запрос остановлен"))).show();
+            .setCancelable(false).setNegativeButton("Стоп",null).show();
+        Runnable cancel=()->{
+            exchange.cancel();
+            a.cancelPilotRequest=null;
+            ui.record(cycle.stop("Запрос остановлен"));
+            wait.dismiss();
+        };
+        a.cancelPilotRequest=cancel;
+        wait.getButton(-2).setOnClickListener(v->cancel.run());
         new Thread(()->{
             try{
-                JSONObject result=new JSONObject(DragonAI.request(host,token,json));
+                JSONObject result=new JSONObject(DragonAI.request(host,token,json,exchange));
                 String answer=result.getString("answer");
                 JSONArray edits=result.getJSONArray("edits");
                 if(answer.length()>12000||edits.length()>(auto?3:12))throw new IOException("Превышен лимит правок или ответа");
@@ -109,6 +120,7 @@ final class DragonPilot {
                 approved=batch;
                 boolean empty=batch.diff().isEmpty();
                 a.runOnUiThread(()->{
+                    if(a.cancelPilotRequest==cancel)a.cancelPilotRequest=null;
                     if(!active())return;
                     wait.dismiss();
                     ui.chat.setText(answer);
@@ -119,6 +131,7 @@ final class DragonPilot {
                 });
             }catch(Exception e){
                 a.runOnUiThread(()->{
+                    if(a.cancelPilotRequest==cancel)a.cancelPilotRequest=null;
                     if(!active())return;
                     wait.dismiss();ui.record(cycle.stop("Ошибка запроса или проверки правок"));
                     ui.fail(e instanceof IOException?e.getMessage():"Неверный ответ сервера");
@@ -127,7 +140,7 @@ final class DragonPilot {
         },"DragonPilot").start();
     }
     void save(DragonChanges batch){
-        // Wait for the progress window to release focus before committing.
+        // Only commit while the user is still in the originating session.
         ui.scroll.postDelayed(()->{
             if(!active())return;
             if(ui.dialog.getWindow().getDecorView().hasWindowFocus())write(batch);

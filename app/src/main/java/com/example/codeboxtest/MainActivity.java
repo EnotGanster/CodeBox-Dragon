@@ -491,6 +491,15 @@ public class MainActivity extends Activity
         } catch (Exception e) { showError("Ошибка выбора ZIP", e); }
     }
 
+    int backgroundGeneration;
+    Runnable cancelPilotRequest;
+    @Override protected void onStop(){
+        backgroundGeneration++;
+        Runnable cancel=cancelPilotRequest;
+        cancelPilotRequest=null;
+        if(cancel!=null)cancel.run();
+        super.onStop();
+    }
     DragonAI speechTarget;
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
