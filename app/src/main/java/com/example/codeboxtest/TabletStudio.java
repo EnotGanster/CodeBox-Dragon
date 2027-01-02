@@ -121,7 +121,7 @@ final class TabletStudio {
             new int[]{0xff20133f,0xcb33205e,0x40311a54,0x00311a54}));
         hero.addView(shade,-1,-1);
         LinearLayout caption=box(true,0,18);caption.setGravity(Gravity.CENTER_VERTICAL);
-        caption.addView(text(last==null?"DRAGON   /   4.3.0":"ПОСЛЕДНИЙ ПРОЕКТ",12,Color.WHITE,true),-1,d(28));
+        caption.addView(text(last==null?"DRAGON   /   4.6.0":"ПОСЛЕДНИЙ ПРОЕКТ",12,Color.WHITE,true),-1,d(28));
         TextView name=text(last==null?"Dragon":last.getName(),34,Color.WHITE,true);
         name.setAutoSizeTextTypeUniformWithConfiguration(17,34,1,2);
         caption.addView(name,-1,d(53));gap(caption,10);
@@ -179,6 +179,12 @@ final class TabletStudio {
     View editor(File f,DragonPhoneTabWorkspace w){
         LinearLayout root=box(true,bg,0),bar=box(false,panel,6),row=box(false,bg,0);
         root.addView(bar);root.addView(row,new LinearLayout.LayoutParams(-1,0,1));
+        FrameLayout desktop=new FrameLayout(a);desktop.addView(root,-1,-1);
+        TabletConsole floating=new TabletConsole(this,f);desktop.addView(floating,d(500),d(260));
+        desktop.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            if(floating.getVisibility()==View.VISIBLE&&(b-t<d(260)||r-l<d(480)))floating.hidePanel();
+            else floating.place(floating.getX(),floating.getY());
+        });
         LinearLayout side=box(true,panel,8);
         LinearLayout.LayoutParams sideSize=new LinearLayout.LayoutParams(d(s.recent.getInt("treeWidth",235)),-1);
         sideSize.width=Math.min(sideSize.width,d(DragonTabletLayout.widthDp(a)/3));
@@ -202,7 +208,7 @@ final class TabletStudio {
         LinearLayout center=box(true,bg,0);row.addView(center,new LinearLayout.LayoutParams(0,-1,1));
         center.addView(w.getView(),new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout tools=box(true,panel,4);
-        ScrollView rail=new ScrollView(a);rail.addView(tools);boolean expanded=DragonTabletLayout.widthDp(a)>=1050;row.addView(rail,d(expanded?158:56),-1);
+        ScrollView rail=new ScrollView(a);rail.addView(tools);boolean expanded=DragonTabletLayout.widthDp(a)>=1050&&s.recent.getBoolean("proLabels",true);row.addView(rail,d(expanded?158:56),-1);
         ScrollView console=new ScrollView(a);console.setBackgroundColor(panel);
         TextView report=text("",13,fg,false);report.setSingleLine(false);report.setEllipsize(null);
         report.setTypeface(Typeface.MONOSPACE);report.setTextIsSelectable(true);s.pad(report,12,9);console.addView(report);
@@ -212,9 +218,9 @@ final class TabletStudio {
         });
         Runnable toggleTree=()->{
             int show=side.getVisibility()==View.GONE?View.VISIBLE:View.GONE;
-            side.setVisibility(show);grip.setVisibility(show);if(show==View.VISIBLE)s.enter(side);
+            side.setVisibility(show);grip.setVisibility(show);s.recent.edit().putBoolean("proTree",show==View.VISIBLE).apply();if(show==View.VISIBLE)s.enter(side);
         };
-        if(!wide)toggleTree.run();
+        if(!s.recent.getBoolean("proTree",wide)){side.setVisibility(View.GONE);grip.setVisibility(View.GONE);}
         Runnable logs=()->{
             if(console.getVisibility()==View.VISIBLE){console.setVisibility(View.GONE);return;}
             View current=a.getCurrentFocus();
@@ -230,14 +236,14 @@ final class TabletStudio {
                 String ready=result;report.post(()->{report.setText(ready);console.post(()->console.fullScroll(View.FOCUS_DOWN));});
             },"StudioConsole").start();
         };
-        if(DragonTabletLayout.widthDp(a)>=1200&&a.getResources().getConfiguration().screenHeightDp>=680)logs.run();
+        if(s.recent.getBoolean("proLog",DragonTabletLayout.widthDp(a)>=1200)&&a.getResources().getConfiguration().screenHeightDp>=680)logs.run();
         Runnable focus=()->{
             boolean show=rail.getVisibility()==View.GONE;
             rail.setVisibility(show?View.VISIBLE:View.GONE);
             root.setSystemUiVisibility(show?View.SYSTEM_UI_FLAG_VISIBLE:
                 View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION);
             if((show&&wide&&side.getVisibility()==View.GONE)||(!show&&side.getVisibility()==View.VISIBLE))toggleTree.run();
-            if(!show)console.setVisibility(View.GONE);
+            if(!show){console.setVisibility(View.GONE);floating.hidePanel();}
         };
         Runnable split=()->{
             if(side.getVisibility()==View.VISIBLE)toggleTree.run();
@@ -249,15 +255,25 @@ final class TabletStudio {
         TextView build=s.runButton(f,w,DragonStudio.V);bar.addView(build,d(110),d(48));gap(bar,6);
         bar.addView(button("Фокус",false,focus),d(78),d(48));gap(bar,6);
         TextView menu=button("⋮",false,()->{});menu.setOnClickListener(w::more);menu.setContentDescription("Команды файла");bar.addView(menu,d(48),d(48));
-        String[] captions={"✓","◫",">_","▶","↑","✚","♫"};
-        String[] tips={"Сохранить все • Ctrl+S","Два файла рядом","Последний журнал","Собрать APK • Ctrl+B","Экспорт ZIP","Диагностика","Ресурсы"};
+        Runnable floatLog=()->{console.setVisibility(View.GONE);floating.toggle();};
+        Runnable panels=()->{
+            boolean[] values={side.getVisibility()==View.VISIBLE,s.recent.getBoolean("proLabels",expanded),s.recent.getBoolean("proLog",DragonTabletLayout.widthDp(a)>=1200)};
+            new AlertDialog.Builder(a).setTitle("Панели редактора").setMultiChoiceItems(new String[]{"Дерево файлов","Подписи на широкой панели","Журнал при открытии"},values,(d,i,on)->values[i]=on)
+            .setPositiveButton("Сохранить",(d,i)->{
+                if(values[0]!=(side.getVisibility()==View.VISIBLE))toggleTree.run();
+                s.recent.edit().putBoolean("proLabels",values[1]).putBoolean("proLog",values[2]).apply();
+                Toast.makeText(a,"Настройки сохранятся для следующего открытия",0).show();
+            }).setNegativeButton("Отмена",null).show();
+        };
+        String[] captions={"✓","◫",">_","▶","↑","✚","♫","▣","☷"};
+        String[] tips={"Сохранить все • Ctrl+S","Два файла рядом","Последний журнал","Собрать APK • Ctrl+B","Экспорт ZIP","Диагностика","Ресурсы","Плавающий журнал","Настроить панели"};
         Runnable[] calls={()->{if(w.ready())Toast.makeText(a,"Файлы сохранены",Toast.LENGTH_SHORT).show();},split,logs,
-            ()->{if(w.ready())s.openBuild(f,w,false);},()->{if(w.ready())s.save(f);},()->DoctorPanel.open(a),()->new AssetStudio(a,f).open()};
+            ()->{if(w.ready())s.openBuild(f,w,false);},()->{if(w.ready())s.save(f);},()->DoctorPanel.open(a),()->new AssetStudio(a,f).open(),floatLog,panels};
         for(int i=0;i<calls.length;i++){
-            String[] labels={"Сохранить","Два окна","Консоль","Сборка","Экспорт","Doctor","Ресурсы"};
+            String[] labels={"Сохранить","Два окна","Консоль","Сборка","Экспорт","Doctor","Ресурсы","Окно лога","Панели"};
             TextView item=button(expanded?labels[i]:captions[i],false,calls[i]);item.setContentDescription(tips[i]);item.setTooltipText(tips[i]);
             tools.addView(item,-1,d(48));gap(tools,7);
         }
-        s.enter(root);return root;
+        s.enter(root);return desktop;
     }
 }

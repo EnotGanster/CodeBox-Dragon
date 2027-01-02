@@ -73,6 +73,7 @@ final class DragonMenu {
     }
     void project(File f,boolean inside){
         row("Dragon Doctor · проверка системы","check",()->DoctorPanel.open(a));
+        row("Game Studio · редактор сцен","library",()->new GameStudio(a,f).open());
         row("Studio · значки, спрайты и звук","library",()->new AssetStudio(a,f).open());
         row("Контрольные точки · сравнить","check",()->CheckpointDiff.open(a,f));
         if(inside)row("Проверить проект","check",()->a.onCheckProject(f));

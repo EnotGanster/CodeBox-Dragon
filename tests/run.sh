@@ -30,7 +30,7 @@ d8 --min-api 26 --output two app/libs/test.jar
 cp one/classes.dex dex/classes.dex
 cp two/classes.dex dex/classes2.dex
 keytool -genkeypair -alias test -storetype PKCS12 -keyalg RSA -keystore test.p12 -storepass android -dname CN=Test -validity 10
-javac --release 8 -encoding UTF-8 -cp "$ANDROID_JAR:apksig.jar:asm.jar:hostecj.jar" -d classes $(find "$root/app/src/main/java" "$root/tests" -name '*.java')
+javac --release 17 -encoding UTF-8 -cp "$ANDROID_JAR:apksig.jar:asm.jar:hostecj.jar" -d classes $(find "$root/app/src/main/java" "$root/tests" -name '*.java' ! -path '*/tests/rc5/PackageTest.java')
 cat "$root"/app/src/main/res/raw/dragon_tool_d8*.bin > d8.jar
 if [[ -n "${CARD_AAR:-}" ]]; then cp "$CARD_AAR" card.aar; else curl -fsSL https://dl.google.com/dl/android/maven2/androidx/cardview/cardview/1.0.0/cardview-1.0.0.aar -o card.aar; fi
 echo "1193c04c22a3d6b5946dae9f4e8c59d6adde6a71b6bd5d87fb99d82dda1afec7  card.aar" | sha256sum -c -

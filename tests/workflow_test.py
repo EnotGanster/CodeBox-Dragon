@@ -14,7 +14,8 @@ with tempfile.TemporaryDirectory() as work:
         assert not execute("mobile:app",task)
         assert (root/"invocation").read_text()==":mobile:app:"+task
         ext="apk" if task.startswith("assemble") else "aab"
-        assert (root/"out").read_text().splitlines()[-1]==f"path=mobile/app/build/outputs/{ext}/**/*.{ext}"
+        folder="apk" if ext=="apk" else "bundle"
+        assert (root/"out").read_text().splitlines()[-1]==f"path=mobile/app/build/outputs/{folder}/**/*.{ext}"
     assert execute("app;false","assembleDebug")!=0
     assert execute("app","tasks")!=0
     print("PASS workflow shell argument and output paths, four tasks, nested module, invalid inputs (simulated wrapper)")

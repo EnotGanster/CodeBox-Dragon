@@ -122,6 +122,7 @@ final class DragonRemote {
             list[i][1]=Long.toString(row.getLong("id"));}
         return list;
     }
+    String latest()throws Exception{return new JSONObject(get("/releases/latest")).getString("tag_name");}
     String runs()throws Exception{
         JSONArray list=new JSONObject(get("/actions/workflows/dragon-build.yml/runs?per_page=10&branch="+branch)).getJSONArray("workflow_runs");
         StringBuilder text=new StringBuilder();

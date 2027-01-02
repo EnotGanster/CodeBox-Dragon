@@ -33,6 +33,11 @@ final class DragonRemotePanel {
     }
     private String value(EditText f){return f.getText().toString().trim();}
     private void use(Consumer<DragonRemote> fn){
+        try{
+            String[] address=BridgeTools.address(value(repo));
+            repo.setText(address[0]);
+            if(!address[1].isEmpty())branch.setText(address[1]);
+        }catch(IOException e){studio.error(e);return;}
         String secret=value(token);
         if(secret.isEmpty()&&remembered.isChecked()){
             try{secret=new GitHubShelf(studio).credential();}
@@ -130,7 +135,8 @@ final class DragonRemotePanel {
             };
         },Runnable::run);
     }
-    private void bridge(DragonRemote r){
+    private void bridge(DragonRemote r){selectBridge(r,false);}
+    private void selectBridge(DragonRemote r,boolean sync){
         String name=value(project);
         work(()->{
             File root=new ProjectManager(a).findProject(name);
@@ -144,6 +150,7 @@ final class DragonRemotePanel {
                 DragonAI.chooseFiles(a,options,selection,()->{
                     if(selection.isEmpty())return;
                     prefs.edit().putStringSet(pref,new java.util.HashSet<>(selection)).apply();
+                    if(sync){quick(r);return;}
                     work(()->{
                         String head=r.head();
                         DragonChanges plan=new DragonChanges(root,selection);
@@ -220,10 +227,100 @@ final class DragonRemotePanel {
                         ()->work(()->r.publish(id,tag,hash),this::showText))).show()));
         },Runnable::run);
     }
+    private void bind(){
+        String local=value(project);
+        final String[] pair;
+        try{pair=BridgeTools.address(value(repo));}catch(IOException ex){studio.error(ex);return;}
+        repo.setText(pair[0]);if(!pair[1].isEmpty())branch.setText(pair[1]);
+        use(r->work(()->{
+            new ProjectManager(a).findProject(local);
+            String head=r.head();
+            return (Runnable)()->confirm("Связать проект?",local+" → "+r.repo+" · "+r.branch+"\n"+head.substring(0,8),()->{
+                a.getSharedPreferences("github-links",0).edit().putString(local,r.repo+" "+r.branch).apply();
+                showText("Связь сохранена. Данные авторизации настраиваются в «Мои репозитории».");
+            });
+        },Runnable::run));
+    }
+    private void quick(DragonRemote r){
+        String local=value(project);
+        String key="bridge:"+local+":"+r.repo+":"+r.branch;
+        java.util.Set<String> paths=new java.util.TreeSet<>(a.getSharedPreferences("dragon-bridge",0).getStringSet(key,java.util.Collections.emptySet()));
+        if(paths.isEmpty()){selectBridge(r,true);return;}
+        work(()->{
+            File root=new ProjectManager(a).findProject(local);
+            String head=r.head();
+            DragonRemote.Batch localBatch=new DragonRemote.Batch(root,head,String.join("\n",paths));
+            DragonChanges pull=new DragonChanges(root,paths);
+            StringBuilder diff=new StringBuilder();boolean missing=false;
+            for(String name:paths){
+                DragonRemote.Source remote=r.readAt(name,head);
+                String source=localBatch.text.get(name);
+                if(DragonChanges.SECRET.matcher(source).find())throw new IOException("Dragon · Возможный секрет в файле "+name);
+                if(remote.sha==null||remote.text.trim().isEmpty())missing=true;
+                else pull.set(name,remote.text.replaceFirst("^\uFEFF",""));
+                if(!source.equals(remote.text))diff.append(name).append("\n").append(DragonFormat.compare(remote.text,source)).append("\n");
+            }
+            localBatch.verify();
+            if(!head.equals(r.head()))throw new IOException("Dragon · Ветка изменилась. Повторите сверку.");
+            boolean allowPull=!missing;
+            return (Runnable)()->{
+                if(diff.length()==0){showText("Файлы совпадают · "+head.substring(0,8));return;}
+                AlertDialog.Builder pick=new AlertDialog.Builder(a).setTitle("Сверка · "+local)
+                    .setMessage(r.repo+" · "+r.branch+"\nGitHub (−) → устройство (+). Длинные различия сокращены. Выбор заменяет файлы целиком.\n"+diff)
+                    .setNegativeButton("Отмена",null)
+                    .setPositiveButton("Отправить",(d,i)->confirm("Записать выбранные файлы на GitHub?",r.repo+" · "+r.branch+"\n"+String.join("\n",paths),()->work(()->r.push(localBatch,"Dragon · "+local),this::showText)));
+                if(allowPull)pick.setNeutralButton("Получить",(d,i)->DragonAI.review(studio.a,pull,dialog::dismiss));
+                AlertDialog view=pick.create();view.getWindow().addFlags(8192);view.show();
+            };
+        },Runnable::run);
+    }
+    private void apk(DragonRemote r){
+        work(()->{
+            org.json.JSONArray list=r.artifacts();
+            java.util.List<String> labels=new java.util.ArrayList<>(),digests=new java.util.ArrayList<>();
+            java.util.List<Long> ids=new java.util.ArrayList<>();
+            for(int i=0;i<list.length();i++){
+                org.json.JSONObject item=list.getJSONObject(i),run=item.optJSONObject("workflow_run");
+                if(item.optBoolean("expired")||run==null||!r.branch.equals(run.optString("head_branch"))||!item.optString("digest").matches("sha256:[a-fA-F0-9]{64}"))continue;
+                ids.add(item.getLong("id"));digests.add(item.getString("digest"));
+                labels.add(item.getString("name")+" · "+item.optString("created_at")+" · "+run.optString("head_sha").substring(0,7));
+            }
+            return (Runnable)()->{
+                if(ids.isEmpty()){showText("Нет доступных артефактов с SHA-256 для ветки "+r.branch);return;}
+                new AlertDialog.Builder(a).setTitle("Артефакты · "+r.branch).setItems(labels.toArray(new String[0]),(d,i)->work(()->{
+                    File file=r.artifact(a.getCacheDir(),ids.get(i),digests.get(i));
+                    java.util.List<String> apks;
+                    try{apks=BridgeTools.names(file);}catch(Exception e){file.delete();throw e;}
+                    return (Runnable)()->{
+                        if(apks.isEmpty()){file.delete();showText("В этом архиве нет APK");return;}
+                        new AlertDialog.Builder(a).setTitle("Выберите APK").setOnCancelListener(v->file.delete())
+                          .setItems(apks.toArray(new String[0]),(v,n)->work(()->{
+                            try{return BridgeTools.extract(file,apks.get(n),a.getCacheDir());}finally{file.delete();}
+                          },studio::save)).show();
+                    };
+                },Runnable::run)).show();
+            };
+        },Runnable::run);
+    }
+    private void updates(){
+        work(()->{
+            DragonRemote official=new DragonRemote("EnotGanster/CodeBox-Dragon","main","");
+            String tag=official.latest();
+            String installed=a.getPackageManager().getPackageInfo(a.getPackageName(),0).versionName;
+            boolean newer=BridgeTools.newer(tag,installed);
+            return (Runnable)()->{
+                if(!newer){showText("Установлено "+installed+" · последний релиз "+tag+". Обновление не требуется.");return;}
+                confirm("Доступен Dragon "+tag,"Открыть страницу релиза на GitHub?",()->a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/EnotGanster/CodeBox-Dragon/releases/tag/"+tag))));
+            };
+        },Runnable::run);
+    }
     void open(){open(null,false);}
     void open(String nameHint,boolean bundle){
-        repo=field("owner/repo");branch=field("Ветка");branch.setText("main");
-        token=field("Токен для закрытых и записи");token.setInputType(129);token.setImportantForAutofill(8);
+        label("Dragon Bridge 2.0");
+        action("Обновления CodeBox Dragon",this::updates);
+        action("Мои репозитории и вход",()->{dialog.dismiss();studio.pickGitHub();});
+        repo=field("owner/repo или ссылка GitHub");branch=field("Ветка");branch.setText("main");
+        token=field("Токен для закрытых и записи");token.setInputType(129);token.setSaveEnabled(false);token.setImportantForAutofill(8);
         remembered=new CheckBox(a);
         android.content.SharedPreferences cfg=a.getSharedPreferences("github-local",0);
         remembered.setText("Использовать подключение "+cfg.getString("login",""));
@@ -232,6 +329,12 @@ final class DragonRemotePanel {
             String[] link=a.getSharedPreferences("github-links",0).getString(nameHint,"").split(" ");
             if(link.length==2){repo.setText(link[0]);branch.setText(link[1]);}
         }
+        project=field("Имя проекта на телефоне");
+        action("Связать локальный проект с веткой",this::bind);
+        action("Выбрать файлы для синхронизации",()->use(r->selectBridge(r,true)));
+        action("Синхронизировать выбранные файлы",()->use(this::quick));
+        action("Собрать APK в облаке",()->use(r->confirm("Собрать :app:assembleDebug?",r.repo+" · "+r.branch+"\nИспользуется код ветки на GitHub и dragon-build.yml. Могут расходоваться минуты Actions. Локальные правки не отправляются.",()->work(()->r.run("app","assembleDebug"),this::showText))));
+        action("Получить APK из Actions",()->use(this::apk));
         action("Список веток",()->use(r->work(r::branches,this::showText)));
         next=field("Имя новой ветки");
         action("Создать ветку",()->use(r->{
@@ -242,7 +345,6 @@ final class DragonRemotePanel {
             confirm("Удалить ветку на GitHub?",r.repo+" · "+r.branch+"\n"+sha+"\nОсновная ветка защищена. Удаление может привести к потере работы.",
                 ()->work(()->r.remove(sha),this::showText)))));
         label("Локальная копия");
-        project=field("Имя проекта на телефоне");
         action("Bridge · получить файлы ветки",()->use(this::bridge));
         action("Bridge · отправить журнал",()->use(this::sendLog));
         action("Импортировать в новый проект",()->use(r->{

@@ -162,12 +162,15 @@ final class DragonStudio {
         try{a.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip"),IMPORT);}
         catch(Exception e){error(e);}
     }
+    private void releaseCloudFile(File f){
+        if(f!=null&&a.getCacheDir().equals(f.getParentFile())&&f.getName().matches("DragonCloud-[0-9]+[.]apk|actions-[0-9]+-[0-9]+[.]zip"))f.delete();
+    }
     void save(File f){
         pending=f.getAbsolutePath();
         try{a.startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
             .setType((f.isDirectory()||f.getName().endsWith(".zip"))?"application/zip":f.getName().endsWith(".apk")?"application/vnd.android.package-archive":"application/octet-stream")
             .putExtra(Intent.EXTRA_TITLE,f.getName()+(f.isDirectory()?".zip":"")),SAVE);}
-        catch(Exception e){pending=null;error(e);}
+        catch(Exception e){pending=null;releaseCloudFile(f);error(e);}
     }
     void result(int code,Uri uri){
         if(code==IMPORT){
@@ -184,7 +187,7 @@ final class DragonStudio {
                 .setPositiveButton("Импортировать",(dlg,i)->transfer(uri,null,input.getText().toString().trim())).show();
         }else{
             String path=pending;pending=null;
-            if(uri!=null&&path!=null)transfer(uri,new File(path),null);
+            if(uri!=null&&path!=null)transfer(uri,new File(path),null);else if(path!=null)releaseCloudFile(new File(path));
         }
     }
     void transfer(Uri uri,File src,String name){transfer(uri,src,name,null);}
@@ -222,7 +225,7 @@ final class DragonStudio {
             }catch(Exception e){
                 failure=e;
                 if(created!=null)created.delete(); // only an empty directory
-            }finally{if(temp!=null)temp.delete();if(src==null&&uri!=null&&"file".equals(uri.getScheme())){File t=new File(uri.getPath()).getParentFile();if(t!=null&&a.getCacheDir().equals(t.getParentFile())&&t.getName().startsWith("review"))SharedUpdate.clean(t);}}
+            }finally{releaseCloudFile(src);if(temp!=null)temp.delete();if(src==null&&uri!=null&&"file".equals(uri.getScheme())){File t=new File(uri.getPath()).getParentFile();if(t!=null&&a.getCacheDir().equals(t.getParentFile())&&t.getName().startsWith("review"))SharedUpdate.clean(t);}}
             final Exception err=failure;final File opened=created;
             a.runOnUiThread(()->{
                 if(a.isDestroyed()||a.isFinishing())return;

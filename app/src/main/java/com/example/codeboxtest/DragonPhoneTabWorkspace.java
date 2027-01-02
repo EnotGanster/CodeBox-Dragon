@@ -314,9 +314,24 @@ public final class DragonPhoneTabWorkspace {
                 editorContainer.removeAllViews();
                 LinearLayout pair=new LinearLayout(activity);pair.setBaselineAligned(false);
                 editorContainer.addView(pair,-1,-1);
-                pair.addView(activeEditor.getView(),new LinearLayout.LayoutParams(0,-1,1));
-                View divider=new View(activity);divider.setBackgroundColor(0xff925dde);pair.addView(divider,dp(2),-1);
-                pair.addView(second.getView(),new LinearLayout.LayoutParams(0,-1,1));
+                android.content.SharedPreferences prefs=activity.getSharedPreferences("studio",0);
+                int weight=Math.max(25,Math.min(75,prefs.getInt("splitWeight",50)));
+                LinearLayout.LayoutParams left=new LinearLayout.LayoutParams(0,-1,weight),right=new LinearLayout.LayoutParams(0,-1,100-weight);
+                pair.addView(activeEditor.getView(),left);
+                View divider=new View(activity);divider.setBackgroundColor(0xff6085a8);pair.addView(divider,dp(12),-1);
+                divider.setContentDescription("Изменить ширину окон");
+                divider.setOnTouchListener((v,e)->{
+                    if(e.getAction()==android.view.MotionEvent.ACTION_MOVE){
+                        int[] pos=new int[2];pair.getLocationOnScreen(pos);
+                        int width=Math.max(1,pair.getWidth()-v.getWidth());
+                        int min=Math.min(50,Math.max(25,dp(235)*100/width));
+                        int share=Math.max(min,Math.min(100-min,Math.round(100*(e.getRawX()-pos[0]-v.getWidth()/2f)/width)));
+                        left.weight=share;right.weight=100-share;pair.requestLayout();
+                    }
+                    if(e.getAction()==android.view.MotionEvent.ACTION_UP)prefs.edit().putInt("splitWeight",(int)left.weight).apply();
+                    return true;
+                });
+                pair.addView(second.getView(),right);
                 renderTabs();
             }catch(IOException error){showError(error);}
         }).setNegativeButton("Отмена",null).show();
