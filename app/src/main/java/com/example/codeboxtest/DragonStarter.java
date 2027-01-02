@@ -10,17 +10,17 @@ import java.util.Locale;
 final class DragonStarter {
     static void choose(MainActivity a,ProjectManager manager){
         new AlertDialog.Builder(a).setTitle("Новый проект с XML")
-            .setItems(new String[]{"Java · автономный APK","Kotlin + Java · Gradle / GitHub Actions"},(d,i)->{
+            .setItems(new String[]{"Java · автономный APK","Kotlin + Java · Gradle / GitHub Actions","Kotlin + AndroidX + C++ · Gradle"},(d,i)->{
                 EditText name=new EditText(a);name.setHint("MyApp");name.setSingleLine();
-                AlertDialog dialog=new AlertDialog.Builder(a).setTitle(i==1?"Kotlin":"Java")
+                AlertDialog dialog=new AlertDialog.Builder(a).setTitle(i>0?"Kotlin":"Java")
                     .setMessage("Откройте app/src/main/res/layout/activity_main.xml и выберите «Макет» в меню ⋮."+
-                    (i==1?" Для Kotlin экспортируйте проект в Android Studio или загрузите в GitHub и запустите dragon-build.yml.":""))
+                    (i>0?" Для Kotlin экспортируйте проект в Android Studio или загрузите в GitHub и запустите dragon-build.yml.":""))
                     .setView(name).setNegativeButton("Отмена",null).setPositiveButton("Создать",null).show();
                 dialog.getButton(-1).setOnClickListener(v->{
                     try{
                         File root=manager.createEmpty(name.getText().toString().trim());
                         try(InputStream in=a.getAssets().open("dragon-build.yml")){
-                            write(root,i==1,in);
+                            write(root,i>0,in);if(i==2)NativeStarter.add(root);
                         } catch(IOException e){manager.deleteProject(root);throw e;}
                         dialog.dismiss();a.onOpenProject(root);
                     }catch(Exception e){name.setError(e.getMessage());}

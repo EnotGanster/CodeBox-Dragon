@@ -121,7 +121,7 @@ public final class DragonTabletCodeEditor extends LinearLayout {
         action(toolbar, "✦", "Макет или инструменты кода",v->{
             if(active==null)return;
             File f=active.file;
-            if(f.getName().endsWith(".xml"))DragonCanvas.open(activity,editor);
+            if(f.getName().endsWith(".xml"))DragonCanvas.open(activity,editor,root);
             else if(f.getName().endsWith(".java"))new android.app.AlertDialog.Builder(activity)
                 .setItems(new String[]{"Дополнить код","Точки наблюдения"},(d,i)->{
                     if(i==0)DragonSuggest.show(editor,false);else DragonWatch.show(activity,editor,f);
@@ -393,7 +393,7 @@ public final class DragonTabletCodeEditor extends LinearLayout {
 
     private boolean isTextFile(File f) {
         String name = f.getName().toLowerCase(java.util.Locale.ROOT);
-        return name.endsWith(".java") || name.endsWith(".xml") || name.endsWith(".txt")
+        return name.endsWith(".gd") || name.endsWith(".tscn") || name.endsWith(".java") || name.endsWith(".xml") || name.endsWith(".txt")
                 || name.endsWith(".gradle") || name.endsWith(".json") || name.endsWith(".md")
                 || name.endsWith(".properties") || name.endsWith(".kt") || name.endsWith(".kts") || name.endsWith(".yml")
                 || name.endsWith(".yaml") || name.endsWith(".gitignore") || name.equals("gradlew")

@@ -72,6 +72,9 @@ final class DragonMenu {
         s.enter(body);
     }
     void project(File f,boolean inside){
+        row("Dragon Doctor · проверка системы","check",()->DoctorPanel.open(a));
+        row("Studio · значки, спрайты и звук","library",()->new AssetStudio(a,f).open());
+        row("Контрольные точки · сравнить","check",()->CheckpointDiff.open(a,f));
         if(inside)row("Проверить проект","check",()->a.onCheckProject(f));
         else row("Открыть","open",()->a.onOpenProject(f));
         row("Dragon AI · чат и исправления","code",()->new DragonAI(a,f).open(false));

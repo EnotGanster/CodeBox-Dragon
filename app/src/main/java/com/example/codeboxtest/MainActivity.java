@@ -140,6 +140,11 @@ public class MainActivity extends Activity
         else if (showingLibrary) showLibrary();
         else if (showingProjects) showProjects();
         else homePage(state==null?0:state.getInt("dashboard",0));
+        if(state==null && android.content.Intent.ACTION_SEND.equals(getIntent().getAction())) {
+            Object stream=getIntent().getParcelableExtra(android.content.Intent.EXTRA_STREAM);
+            if(stream instanceof Uri && "content".equals(((Uri)stream).getScheme()) && checkCallingOrSelfUriPermission((Uri)stream,1)==0)
+                SharedUpdate.receive(this,(Uri)stream);
+        }else if(state==null)getWindow().getDecorView().post(()->DragonBuildWindow.offerResume(this));
     }
 
     @Override protected void onSaveInstanceState(Bundle state) {
@@ -866,6 +871,10 @@ public class MainActivity extends Activity
                 } catch (Exception error) {
                     failure = error;
                 }
+                String modeInfo="";
+                if(failure==null)try{modeInfo=GameEngine.hint(GameEngine.detect(project));}
+                catch(Exception ex){modeInfo=ex.getMessage();}
+                final String engineInfo=modeInfo;
                 final ZipImportManager.ImportResult result = imported;
                 final Exception error = failure;
                 final BackupOutcome backup = created;
@@ -890,7 +899,7 @@ public class MainActivity extends Activity
                             return;
                         }
                         refreshProjects();
-                        String message = "Добавлено файлов: " + result.added
+                        String message = engineInfo+"\n\nДобавлено файлов: " + result.added
                                 + "\nЗаменено: " + result.replaced
                                 + "\nПропущено: " + result.skipped;
                         if (result.skipped > 0) {

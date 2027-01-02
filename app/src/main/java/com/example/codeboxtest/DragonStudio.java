@@ -140,7 +140,8 @@ final class DragonStudio {
             },"DragonRefresh").start();
           }).show();
     }
-    void pickGitHub(){
+    void pickGitHub(){new GitHubShelf(this).open();}
+    void publicLink(){
         LinearLayout form=new LinearLayout(a);
         form.setOrientation(LinearLayout.VERTICAL);
         pad(form,18,6);
@@ -172,7 +173,14 @@ final class DragonStudio {
         if(code==IMPORT){
             if(uri==null)return;
             EditText input=new EditText(a);input.setHint("MyApp");input.setSingleLine();
-            new AlertDialog.Builder(a).setTitle("Импорт ZIP в новый проект").setView(input).setNegativeButton("Отмена",null)
+            Runnable discard=()->{
+                if(!"file".equals(uri.getScheme())||uri.getPath()==null)return;
+                File tmp=new File(uri.getPath());
+                File dir=tmp.getParentFile();
+                if(dir!=null&&tmp.getName().equals("input.zip")&&dir.getName().startsWith("review")&&a.getCacheDir().equals(dir.getParentFile()))
+                    new Thread(()->SharedUpdate.clean(dir)).start();
+            };
+            new AlertDialog.Builder(a).setTitle("Импорт ZIP в новый проект").setView(input).setNegativeButton("Отмена",(d,i)->discard.run()).setOnCancelListener(d->discard.run())
                 .setPositiveButton("Импортировать",(dlg,i)->transfer(uri,null,input.getText().toString().trim())).show();
         }else{
             String path=pending;pending=null;
@@ -195,7 +203,11 @@ final class DragonStudio {
                         temp=File.createTempFile("github-",".zip",a.getCacheDir());
                         if(remote!=null)remote.download(temp);else DragonGitHub.download(github,temp);
                     }
-                    new ZipImportManager(a).extractZipDetailed(temp==null?uri:Uri.fromFile(temp),created,false);
+                    if(temp==null)new ZipImportManager(a).extractZipDetailed(uri,created,false);
+                    else try(InputStream in=new FileInputStream(temp)){
+                        ZipImportManager.extractStream(in,created,a.getCacheDir(),a.getFilesDir(),false,true);
+                    }
+                    if(remote!=null)a.getSharedPreferences("github-links",0).edit().putString(name,remote.repo+" "+remote.branch).apply();
                 }else{
                     File file=src;
                     if(src.isDirectory()){
@@ -210,7 +222,7 @@ final class DragonStudio {
             }catch(Exception e){
                 failure=e;
                 if(created!=null)created.delete(); // only an empty directory
-            }finally{if(temp!=null)temp.delete();}
+            }finally{if(temp!=null)temp.delete();if(src==null&&uri!=null&&"file".equals(uri.getScheme())){File t=new File(uri.getPath()).getParentFile();if(t!=null&&a.getCacheDir().equals(t.getParentFile())&&t.getName().startsWith("review"))SharedUpdate.clean(t);}}
             final Exception err=failure;final File opened=created;
             a.runOnUiThread(()->{
                 if(a.isDestroyed()||a.isFinishing())return;

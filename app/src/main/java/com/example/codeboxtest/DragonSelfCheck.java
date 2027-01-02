@@ -63,6 +63,8 @@ final class DragonSelfCheck {
                     }
                 }
                 DragonKeys.lastFailure=keyErrors.toString();
+                try{ZipProbe.verify(app.getCacheDir());checks.add(new Check("ZIP · импорт",OK,"Запись и распаковка 32 КиБ, проверка содержимого и кириллицы"));}
+                catch(Exception ex){checks.add(new Check("ZIP · импорт",ERROR,ex.getMessage()+" · проверьте место в кэше"));}
                 checks.add(storage(app.getCacheDir().getUsableSpace()));
             }catch(Exception|LinkageError e){
                 checks.add(new Check("Проверка не завершена",ERROR,e.toString()));

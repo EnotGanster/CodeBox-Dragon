@@ -152,7 +152,7 @@ final class DragonHome {
         LinearLayout header=s.box(false);
         header.addView(s.pic(36,62,77,94),d(36),d(42));gap(header,8);
         header.addView(label("CodeBox Dragon",22,T,true),s.flex(60));
-        TextView version=label("3.1.1",13,V,true);
+        TextView version=label("4.3.0",13,V,true);
         version.setGravity(Gravity.CENTER);version.setBackground(s.bg(L,16));
         header.addView(version,d(54),d(30));list.addView(header);
         FrameLayout hero=new FrameLayout(a);
@@ -287,7 +287,7 @@ final class DragonHome {
         row(list,"Проект с макетом","Java / Kotlin",8,()->DragonStarter.choose(a,manager));
         heading("Импорт");
         row(list,"Импорт ZIP","",9,s::pickNew);
-        row(list,"Из GitHub","",10,s::pickGitHub);
+        row(list,"GitHub · мои проекты","",10,s::pickGitHub);
         heading("Разработка");
         row(list,"Ветки GitHub","",10,()->new DragonRemotePanel(s).open());
         row(list,"Сборка APK / AAB","Выбрать проект",5,()->go(SELECT));

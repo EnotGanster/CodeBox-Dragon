@@ -277,7 +277,7 @@ public final class DragonMobileCodeEditor {
                 (availableWidth - dp(5) * 5) / 6));
         if(isJava()||isKotlin())addTool(tools,"Aa","Дополнить код",toolWidth,v->DragonSuggest.show(editor,isKotlin()));
         if(isJava())addTool(tools,"●","Точки наблюдения",toolWidth,v->DragonWatch.show(activity,editor,file));
-        if(isXml())addTool(tools,"▦","Макет",toolWidth,v->DragonCanvas.open(activity,editor));
+        if(isXml())addTool(tools,"▦","Макет",toolWidth,v->DragonCanvas.open(activity,editor,project));
         addTool(tools, "↶", "Отменить", toolWidth, new View.OnClickListener() {
             @Override public void onClick(View v) { undo(); }
         });
@@ -810,7 +810,7 @@ public final class DragonMobileCodeEditor {
         popup.setBackgroundDrawable(rounded(0xFFFFFFFF, 20));
         popup.setElevation(dp(10));
         popup.setOutsideTouchable(true);
-        if(isXml())addMenuItem(content,"▦","Макет",popup,v->DragonCanvas.open(activity,editor));
+        if(isXml())addMenuItem(content,"▦","Макет",popup,v->DragonCanvas.open(activity,editor,project));
         if(isJava()||isKotlin())addMenuItem(content,"Aa","Дополнить код",popup,v->DragonSuggest.show(editor,isKotlin()));
         if(isJava()||isKotlin()){
             addMenuItem(content,"{ }","Проверить скобки и выровнять",popup,v->formatCode());
@@ -1004,7 +1004,7 @@ public final class DragonMobileCodeEditor {
     private static boolean isSupportedReplacementName(String name) {
         if (name == null) return false;
         String normalized = name.trim().toLowerCase(Locale.ROOT);
-        return normalized.endsWith(".txt") || normalized.endsWith(".java");
+        return normalized.endsWith(".gd") || normalized.endsWith(".tscn") || normalized.endsWith(".txt") || normalized.endsWith(".java");
     }
 
     private String externalDocumentName(Uri uri) {

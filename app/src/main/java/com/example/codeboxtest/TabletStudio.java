@@ -13,18 +13,18 @@ final class TabletStudio {
     final MainActivity a;
     final int bg,panel,fg,muted,tint,accent,primary,ok,edge;
     final boolean dark,wide;
-    static final String[] modes={"Студия • светлая главная и тёмный редактор","Светлая","Тёмная","AMOLED"};
-    static int mode(Activity a){return a.getSharedPreferences("studio",0).getInt("tabletTheme",0);}
-    static boolean night(Activity a){return DragonTabletLayout.isTabletWindow(a)&&mode(a)!=1;}
+    static final String[] modes={"Студия • светлая главная и тёмный редактор","Светлая","Тёмная","AMOLED","Серо-синяя","Графитовая"};
+    static int mode(Activity a){return a.getSharedPreferences("studio",0).getInt("tabletTheme",4);}
+    static boolean night(Activity a){return DragonTabletLayout.isTabletWindow(a)&&mode(a)!=1&&mode(a)!=4;}
     TabletStudio(DragonStudio studio,boolean work){
         s=studio;a=s.a;wide=DragonTabletLayout.isWideWindow(a);
-        int m=mode(a);dark=m>=2||m==0&&work;
-        bg=m==3?Color.BLACK:dark?0xff0e1020:DragonStudio.B;
-        panel=m==3?0xff101014:dark?0xff191b31:Color.WHITE;
-        fg=dark?0xfff4f2ff:0xff201733;muted=dark?0xffbebbd6:0xff625b76;
-        tint=dark?0xff342556:DragonStudio.L;accent=dark?0xffd2adff:0xff662aba;
-        primary=dark?0xff7638cd:DragonStudio.V;ok=dark?0xff6de3b1:0xff116e48;
-        edge=dark?0xff343450:0xffe5def0;
+        int m=mode(a);dark=(m>=2&&m!=4)||m==0&&work;
+        bg=m==4?0xffe8eff7:m==5?0xff202327:m==3?Color.BLACK:dark?0xff0e1020:DragonStudio.B;
+        panel=m==4?0xfff9fbff:m==5?0xff2b3036:m==3?0xff101014:dark?0xff191b31:Color.WHITE;
+        fg=m==4?0xff182f47:m==5?0xfff0f4f8:dark?0xfff4f2ff:0xff201733;muted=m==4?0xff465f77:m==5?0xffbbc6ce:dark?0xffbebbd6:0xff625b76;
+        tint=m==4?0xffdbeafa:m==5?0xff39434c:dark?0xff342556:DragonStudio.L;accent=m==4?0xff205684:m==5?0xffabd6ff:dark?0xffd2adff:0xff662aba;
+        primary=m==4?0xff245c8c:m==5?0xff336187:dark?0xff7638cd:DragonStudio.V;ok=dark?0xff6de3b1:0xff116e48;
+        edge=m==4?0xffc5d5e6:m==5?0xff48525d:dark?0xff343450:0xffe5def0;
     }
     int d(int n){return s.d(n);}
     LinearLayout box(boolean column,int color,int padding){
@@ -62,7 +62,7 @@ final class TabletStudio {
         int[] icons={7,3,4,11,5,6,10,12,13};
         Runnable[] events={()->a.homePage(0),()->a.homePage(1),()->a.homePage(2),
             ()->a.homePage(5),()->a.homePage(3),()->a.homePage(4),
-            ()->new DragonRemotePanel(s).open(),this::theme,a::onSettings};
+            s::pickGitHub,this::theme,a::onSettings};
         for(int i=0;i<names.length;i++){
             final int k=i;
             FrameLayout item=new FrameLayout(a);
@@ -121,7 +121,7 @@ final class TabletStudio {
             new int[]{0xff20133f,0xcb33205e,0x40311a54,0x00311a54}));
         hero.addView(shade,-1,-1);
         LinearLayout caption=box(true,0,18);caption.setGravity(Gravity.CENTER_VERTICAL);
-        caption.addView(text(last==null?"DRAGON   /   3.1.1":"ПОСЛЕДНИЙ ПРОЕКТ",12,Color.WHITE,true),-1,d(28));
+        caption.addView(text(last==null?"DRAGON   /   4.3.0":"ПОСЛЕДНИЙ ПРОЕКТ",12,Color.WHITE,true),-1,d(28));
         TextView name=text(last==null?"Dragon":last.getName(),34,Color.WHITE,true);
         name.setAutoSizeTextTypeUniformWithConfiguration(17,34,1,2);
         caption.addView(name,-1,d(53));gap(caption,10);
@@ -202,7 +202,7 @@ final class TabletStudio {
         LinearLayout center=box(true,bg,0);row.addView(center,new LinearLayout.LayoutParams(0,-1,1));
         center.addView(w.getView(),new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout tools=box(true,panel,4);
-        ScrollView rail=new ScrollView(a);rail.addView(tools);row.addView(rail,d(56),-1);
+        ScrollView rail=new ScrollView(a);rail.addView(tools);boolean expanded=DragonTabletLayout.widthDp(a)>=1050;row.addView(rail,d(expanded?158:56),-1);
         ScrollView console=new ScrollView(a);console.setBackgroundColor(panel);
         TextView report=text("",13,fg,false);report.setSingleLine(false);report.setEllipsize(null);
         report.setTypeface(Typeface.MONOSPACE);report.setTextIsSelectable(true);s.pad(report,12,9);console.addView(report);
@@ -249,13 +249,14 @@ final class TabletStudio {
         TextView build=s.runButton(f,w,DragonStudio.V);bar.addView(build,d(110),d(48));gap(bar,6);
         bar.addView(button("Фокус",false,focus),d(78),d(48));gap(bar,6);
         TextView menu=button("⋮",false,()->{});menu.setOnClickListener(w::more);menu.setContentDescription("Команды файла");bar.addView(menu,d(48),d(48));
-        String[] captions={"✓","◫",">_","▶","↑"};
-        String[] tips={"Сохранить все • Ctrl+S","Два файла рядом","Последний журнал","Собрать APK • Ctrl+B","Экспорт ZIP"};
+        String[] captions={"✓","◫",">_","▶","↑","✚","♫"};
+        String[] tips={"Сохранить все • Ctrl+S","Два файла рядом","Последний журнал","Собрать APK • Ctrl+B","Экспорт ZIP","Диагностика","Ресурсы"};
         Runnable[] calls={()->{if(w.ready())Toast.makeText(a,"Файлы сохранены",Toast.LENGTH_SHORT).show();},split,logs,
-            ()->{if(w.ready())s.openBuild(f,w,false);},()->{if(w.ready())s.save(f);}};
+            ()->{if(w.ready())s.openBuild(f,w,false);},()->{if(w.ready())s.save(f);},()->DoctorPanel.open(a),()->new AssetStudio(a,f).open()};
         for(int i=0;i<calls.length;i++){
-            TextView item=button(captions[i],false,calls[i]);item.setContentDescription(tips[i]);item.setTooltipText(tips[i]);
-            tools.addView(item,d(48),d(48));gap(tools,7);
+            String[] labels={"Сохранить","Два окна","Консоль","Сборка","Экспорт","Doctor","Ресурсы"};
+            TextView item=button(expanded?labels[i]:captions[i],false,calls[i]);item.setContentDescription(tips[i]);item.setTooltipText(tips[i]);
+            tools.addView(item,-1,d(48));gap(tools,7);
         }
         s.enter(root);return root;
     }

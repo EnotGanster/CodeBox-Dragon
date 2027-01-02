@@ -29,7 +29,8 @@ final class DragonRemote {
     }
     static String source(String path)throws IOException {
         if(path.equals(".github/workflows/dragon-build.yml"))return path;
-        if(!path.matches("([A-Za-z0-9_-]+/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*[.](java|kt|kts|xml|gradle|md|pro|toml)") ||
+        if(path.equals("app/src/main/cpp/CMakeLists.txt")||path.equals("gradle.properties"))return path;
+        if(!path.matches("([A-Za-z0-9_-]+/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*[.](java|kt|kts|xml|gradle|md|pro|toml|cpp|hpp|h|c|cmake)") ||
             path.contains("..") || path.length()>400)throw new IOException("Укажите путь исходного файла относительно корня проекта");
         return path;
     }
@@ -112,6 +113,14 @@ final class DragonRemote {
         JSONObject inputs=new JSONObject().put("module",module(module)).put("task",task);
         api("/actions/workflows/dragon-build.yml/dispatches","POST",new JSONObject().put("ref",branch).put("inputs",inputs),false);
         return "GitHub принял запрос. Проверьте статус в разделе запусков.";
+    }
+    String[][] recentRuns()throws Exception{
+        JSONArray runs=new JSONObject(get("/actions/runs?per_page=20&branch="+URLEncoder.encode(branch,"UTF-8"))).getJSONArray("workflow_runs");
+        String[][] list=new String[runs.length()][2];
+        for(int i=0;i<runs.length();i++){JSONObject row=runs.getJSONObject(i);
+            list[i][0]=row.optString("name")+" #"+row.getLong("run_number")+" · "+(row.isNull("conclusion")?row.getString("status"):row.getString("conclusion"));
+            list[i][1]=Long.toString(row.getLong("id"));}
+        return list;
     }
     String runs()throws Exception{
         JSONArray list=new JSONObject(get("/actions/workflows/dragon-build.yml/runs?per_page=10&branch="+branch)).getJSONArray("workflow_runs");

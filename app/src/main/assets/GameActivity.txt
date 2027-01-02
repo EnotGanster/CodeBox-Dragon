@@ -1,0 +1,47 @@
+package dragon.player;
+import android.app.Activity;
+import android.os.Bundle;
+import android.webkit.*;
+import java.io.*;
+import java.util.*;
+
+public class GameActivity extends Activity {
+    private WebView view;
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        view=new WebView(this);
+        WebSettings settings=view.getSettings();
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setDomStorageEnabled(true);
+        settings.setJavaScriptEnabled(true);
+        view.setWebViewClient(new WebViewClient(){
+            public boolean shouldOverrideUrlLoading(WebView w,WebResourceRequest r){
+                return !"https://game.invalid".equals(r.getUrl().getScheme()+"://"+r.getUrl().getAuthority());
+            }
+            public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
+                String path=r.getUrl().getPath();
+                if("https".equals(r.getUrl().getScheme()) && "game.invalid".equals(r.getUrl().getAuthority())
+                    && path!=null && path.startsWith("/") && !path.contains("..") && path.indexOf(92)<0){
+                    String file=path.equals("/")?"index.html":path.substring(1);
+                    String ext=MimeTypeMap.getFileExtensionFromUrl(r.getUrl().toString()).toLowerCase(Locale.ROOT);
+                    String mime=MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+                    if(file.endsWith(".wasm"))mime="application/wasm";
+                    if(file.endsWith(".js")||file.endsWith(".mjs"))mime="application/javascript";
+                    if(file.endsWith(".pck")||file.endsWith(".data")||mime==null)mime="application/octet-stream";
+                    Map<String,String> h=new HashMap<>();
+                    h.put("Cross-Origin-Opener-Policy","same-origin");
+                    h.put("Cross-Origin-Embedder-Policy","require-corp");
+                    try{return new WebResourceResponse(mime,null,200,"OK",h,getAssets().open(file));}
+                    catch(IOException ignored){}
+                }
+                return new WebResourceResponse("text/plain","UTF-8",404,"Missing",null,null);
+            }
+        });
+        setContentView(view);
+        view.loadUrl("https://game.invalid/index.html");
+    }
+    protected void onPause(){view.onPause();super.onPause();}
+    protected void onResume(){super.onResume();view.onResume();}
+    protected void onDestroy(){view.destroy();super.onDestroy();}
+}

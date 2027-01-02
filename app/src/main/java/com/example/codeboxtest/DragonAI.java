@@ -106,6 +106,7 @@ final class DragonAI {
         });
         button("Подключить сервер",this::settings);
         section("Чат без сервера");
+        button("Вставить исправления ChatGPT",this::importReply);
         button("1. Скопировать запрос",()->prepare(true));
         button("2. Вставить ответ JSON",this::paste);
         button("GitHub · Dragon Bridge",()->{dialog.dismiss();new DragonRemotePanel(s).open(root.getName(),false);});
@@ -238,6 +239,23 @@ final class DragonAI {
         },Runnable::run);
     }
     String manualQuestion;
+    void importReply(){
+        EditText input=new EditText(a);input.setMaxLines(9);input.setSaveEnabled(false);input.setHint("JSON с полями answer и edits");
+        new AlertDialog.Builder(a).setTitle("Ответ ChatGPT").setView(input).setNegativeButton("Отмена",null)
+            .setPositiveButton("Сравнить",(d,i)->{
+                try{
+                    String raw=input.getText().toString().trim();
+                    if(raw.length()>196608)throw new IOException("Ответ слишком длинный");
+                    JSONObject obj=new JSONObject(raw);
+                    JSONArray edits=obj.getJSONArray("edits");
+                    if(edits.length()>12)throw new IOException("До 12 правок");
+                    Set<String> paths=new LinkedHashSet<>();
+                    for(int k=0;k<edits.length();k++)paths.add(edits.getJSONObject(k).getString("path"));
+                    DragonChanges batch=new DragonChanges(root,paths);
+                    open(false);answer(batch,"Ошибка сборки",raw);
+                }catch(Exception e){fail(e.toString());}
+            }).show();
+    }
     void paste(){
         if(pending==null){fail("Сначала скопируйте запрос в этом окне.");return;}
         EditText field=new EditText(a);field.setHint("JSON из чата");field.setMaxLines(8);field.setSaveEnabled(false);

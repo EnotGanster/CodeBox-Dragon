@@ -48,6 +48,12 @@ final class DragonDoctor {
         AlertDialog.Builder b=new AlertDialog.Builder(a).setTitle("Dragon Doctor").setNegativeButton("Закрыть",null);
         if(labels.isEmpty())b.setMessage(log.errors==0?"В текущем журнале ошибок не найдено.":advice(log.text));
         else b.setItems(labels.toArray(new String[0]),(d,i)->detail(a,p,files.get(i),lines.get(i),blocks.get(i),close));
+        b.setPositiveButton("Помощь",(d,i)->new AlertDialog.Builder(a).setTitle("Ошибки сборки")
+            .setItems(new String[]{"Отправить ошибку в ChatGPT","Исправить импорты Java","Вставить ответ JSON"},(v,k)->{
+                if(k==0)FixReport.share(a,p,log.text);
+                if(k==1)FixReport.imports(a,p,log.text,close);
+                if(k==2)new DragonAI(a,p).importReply();
+            }).show());
         b.setNeutralButton("Зависимости",(d,i)->DragonCatalog.inspect(a,p)).show();
     }
     static void detail(MainActivity a,File p,File f,int line,String block,Runnable close){

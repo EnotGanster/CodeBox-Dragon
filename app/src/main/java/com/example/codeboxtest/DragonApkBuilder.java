@@ -84,7 +84,7 @@ public final class DragonApkBuilder {
             return new Result(false, "Проверка запуска",
                     "Сборка уже выполняется. Дождитесь завершения текущей операции.", null);
         }
-        File work = null;
+        File work = null, gameTemp = null;
         File unsigned = null;
         String stage = "Проверка проекта";
         StringBuilder log = new StringBuilder(module ? "Dragon — AAB proto\n" : "CodeBox Dragon — автономная сборка APK (БЕЗ ПОДПИСИ)\n\n");
@@ -95,6 +95,31 @@ public final class DragonApkBuilder {
             Context app = context.getApplicationContext();
             if (app == null) app = context;
             File safeProject = checkedProject(app, project);
+            String engine=GameEngine.detect(safeProject);
+            log.append(GameEngine.hint(engine)).append('\n');
+            if("Web".equals(engine)){
+                if(module) throw new IOException("Web поддерживает только APK");
+                gameTemp=Files.createTempDirectory(app.getCacheDir().toPath(),"web-game-").toFile();
+                try(java.io.InputStream template=app.getAssets().open("GameActivity.txt")){
+                    safeProject=GameEngine.prepare(safeProject,gameTemp,template);
+                }
+            }else if(!"Android".equals(engine)&&!"Kart".equals(engine)){
+                throw new IOException(GameEngine.hint(engine));
+            }
+            if("Kart".equals(engine)){
+                java.util.Properties cfg=new java.util.Properties();
+                File prop=new File(safeProject,"kart.properties");
+                requirePathInsideProject(safeProject,prop);
+                try(java.io.FileInputStream in=new java.io.FileInputStream(prop)){cfg.load(in);}
+                if(!"card017".equals(cfg.getProperty("template")))throw new IOException("Нужен шаблон card017");
+                if(module) throw new IOException("Kart поддерживает только APK");
+                File folder=new File(new File(app.getFilesDir(),"build-output"), safeProject.getName());
+                if(!folder.isDirectory() && !folder.mkdirs()) throw new IOException("Не создан каталог сборки");
+                requirePathInsideProject(app.getFilesDir(),folder);
+                File result=new File(folder,safeProject.getName()+"-unsigned.apk");
+                KartPack.build(safeProject,result);
+                return new Result(true,"Kart APK","Godot 4.8 · CARD-017 · скрипты и сцена из game упакованы. Проверка синтаксиса при запуске.\n",result);
+            }
             File[] stale = app.getCacheDir().listFiles();
             if (stale != null) for (File f : stale) {
                 if (f.getName().matches("dragon-apk-[0-9]+|compile-[a-f0-9-]{36}[.]txt")
@@ -177,12 +202,33 @@ public final class DragonApkBuilder {
             log.append("Ресурсов: ").append(resourceFiles.size()).append('\n');
             cache.mark("Проверка");
             cache.inputs("res", res, resourceFiles);
-            String flatKey = cache.key("aapt2-1", aapt2);
+            String toolStamp=DragonPatch.hash(aapt2);
+            String flatKey = cache.key("aapt2-2:"+toolStamp);
             if (!resourceFiles.isEmpty() && !cache.restore(".flat", flatKey, flatsDir)) {
-                List<String> args = new ArrayList<String>();
-                Collections.addAll(args, aapt2.getAbsolutePath(), "compile", "--dir",
-                        res.getAbsolutePath(), "-o", flatsDir.getAbsolutePath());
-                execAapt(args, work, new File(work, "aapt-compile.log"), log);
+                java.util.Map<String,List<File>> groups=new java.util.TreeMap<>();
+                for(File resource:resourceFiles){
+                    String group=resource.getParentFile().getName();
+                    if(!resource.getParentFile().getParentFile().equals(res)||!group.matches("[A-Za-z0-9_+.-]+"))
+                        throw new IOException("Папка ресурсов: "+resource);
+                    groups.computeIfAbsent(group,k->new ArrayList<>()).add(resource);
+                }
+                for(String group:groups.keySet()){
+                    File part=Files.createTempDirectory(work.toPath(),"flats").toFile();
+                    DragonStage bucket=new DragonStage(app.getCacheDir(),safeProject.getName()+"/res/"+group,log);
+                    bucket.inputs(group,res,groups.get(group));
+                    String stamp=bucket.key("res-group-v2:"+toolStamp);
+                    if(!bucket.restore(".flat",stamp,part)){
+                        for(int start=0;start<groups.get(group).size();start+=48){
+                            List<String> args=new ArrayList<>();
+                            Collections.addAll(args,aapt2.getAbsolutePath(),"compile","-o",part.getAbsolutePath());
+                            for(File f:groups.get(group).subList(start,Math.min(start+48,groups.get(group).size())))
+                                args.add(f.getAbsolutePath());
+                            execAapt(args,work,new File(work,"aapt-compile.log"),log);
+                        }
+                        bucket.save(".flat",stamp,part);
+                    }
+                    for(File f:part.listFiles())Files.move(f.toPath(),new File(flatsDir,f.getName()).toPath());
+                }
                 cache.save(".flat", flatKey, flatsDir);
             } else if (resourceFiles.isEmpty()) {
                 log.append("Нет XML/других ресурсов: компиляция пропущена\n");
@@ -329,6 +375,7 @@ public final class DragonApkBuilder {
             if (error.getCause() != null) log.append("Причина: ").append(error.getCause()).append('\n');
             return new Result(false, stage, log.toString(), null);
         } finally {
+            if(gameTemp!=null)deleteWorkingTree(gameTemp,0);
             if (work != null) deleteWorkingTree(work, 0);
             DragonMonitor.limit.remove();
             BUSY.set(false);

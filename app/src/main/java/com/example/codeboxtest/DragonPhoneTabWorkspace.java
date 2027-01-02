@@ -769,7 +769,7 @@ public final class DragonPhoneTabWorkspace {
 
     private static boolean isTextFilename(String name) {
         String lower = name.toLowerCase(Locale.ROOT);
-        return lower.endsWith(".java") || lower.endsWith(".xml")
+        return lower.endsWith(".cpp") || lower.endsWith(".hpp") || lower.endsWith(".h") || lower.endsWith(".c") || lower.endsWith(".gd") || lower.endsWith(".tscn") || lower.endsWith(".java") || lower.endsWith(".xml")
                 || lower.endsWith(".txt") || lower.endsWith(".gradle")
                 || lower.endsWith(".properties") || lower.endsWith(".json")
                 || lower.endsWith(".md") || lower.endsWith(".kt") || lower.endsWith(".kts")

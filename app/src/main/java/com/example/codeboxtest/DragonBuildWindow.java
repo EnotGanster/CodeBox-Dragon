@@ -496,6 +496,24 @@ final class DragonBuildWindow {
             .setPositiveButton("Удалить список",(v,w)->forgetQueue(bundle,null))
             .setNegativeButton("Отмена",null).show();
     }
+    static void offerResume(MainActivity host){
+        if(host.isDestroyed()||host.isFinishing()||DragonStudio.running.get())return;
+        DragonResume queue=new DragonResume(host.getFilesDir());
+        for(boolean bundle:new boolean[]{false,true}){
+            try{
+                java.util.List<String> jobs=queue.pending(bundle);
+                if(jobs.isEmpty())continue;
+                File folder=new ProjectManager(host).findProject(jobs.get(0));
+                new AlertDialog.Builder(host).setTitle("Незавершённая очередь "+(bundle?"AAB":"APK"))
+                    .setMessage(String.join("\n",jobs)+"\nВыберите задания для повторной сборки.")
+                    .setNegativeButton("Позже",null).setPositiveButton("Открыть",(d,i)->{
+                        DragonBuildWindow window=new DragonBuildWindow(host,folder,true);
+                        window.show(null);window.chooseQueue(bundle);
+                    }).show();
+                return;
+            }catch(Exception e){Toast.makeText(host,"Проверьте очередь "+(bundle?"AAB":"APK")+" в сборках",Toast.LENGTH_LONG).show();}
+        }
+    }
     private void chooseQueue(boolean bundle){
         if(busy)return;
         try {
@@ -657,6 +675,10 @@ final class DragonBuildWindow {
             finally{compiler=null;}
             final boolean ok=result!=null&&result.isFile()&&result.length()>0;
             if(ok) {
+                if(!bundle)try{
+                    PackageInfo apk=a.getPackageManager().getPackageArchiveInfo(result.getAbsolutePath(),0);
+                    if(apk!=null&&apk.applicationInfo!=null)report.append(DragonWorkPolicy.compatibility(apk.applicationInfo.minSdkVersion,apk.applicationInfo.targetSdkVersion));
+                }catch(RuntimeException ignored){report.append("\nНе удалось прочитать SDK готового APK");}
                 try {
                     File checkpoint=DragonCheckpoint.create(a.getFilesDir(),project);
                     report.append("\nКонтрольная точка: ").append(checkpoint.getName());

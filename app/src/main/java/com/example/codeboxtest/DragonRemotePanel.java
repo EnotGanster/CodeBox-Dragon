@@ -17,6 +17,10 @@ final class DragonRemotePanel {
     private AlertDialog dialog;
     private EditText repo,branch,token,project,path,message,module,next;
     private Spinner task;
+    private CheckBox remembered;
+    void selected(String repository,String ref,String name){
+        open(name,false);repo.setText(repository);branch.setText(ref);
+    }
     DragonRemotePanel(DragonStudio s){studio=s;a=s.a;form=s.box(true);s.pad(form,15,8);}
     private EditText field(String hint){
         EditText f=new EditText(a);f.setHint(hint);f.setSingleLine();f.setSaveEnabled(false);
@@ -29,7 +33,12 @@ final class DragonRemotePanel {
     }
     private String value(EditText f){return f.getText().toString().trim();}
     private void use(Consumer<DragonRemote> fn){
-        try{fn.accept(new DragonRemote(value(repo),value(branch),value(token)));}
+        String secret=value(token);
+        if(secret.isEmpty()&&remembered.isChecked()){
+            try{secret=new GitHubShelf(studio).credential();}
+            catch(Exception ex){showText("Подключите GitHub заново");return;}
+        }
+        try{fn.accept(new DragonRemote(value(repo),value(branch),secret));}
         catch(IOException e){studio.error(e);}
     }
     private void showText(String text){
@@ -215,6 +224,14 @@ final class DragonRemotePanel {
     void open(String nameHint,boolean bundle){
         repo=field("owner/repo");branch=field("Ветка");branch.setText("main");
         token=field("Токен для закрытых и записи");token.setInputType(129);token.setImportantForAutofill(8);
+        remembered=new CheckBox(a);
+        android.content.SharedPreferences cfg=a.getSharedPreferences("github-local",0);
+        remembered.setText("Использовать подключение "+cfg.getString("login",""));
+        if(cfg.contains("secret")){remembered.setChecked(true);form.addView(remembered);}
+        if(nameHint!=null){
+            String[] link=a.getSharedPreferences("github-links",0).getString(nameHint,"").split(" ");
+            if(link.length==2){repo.setText(link[0]);branch.setText(link[1]);}
+        }
         action("Список веток",()->use(r->work(r::branches,this::showText)));
         next=field("Имя новой ветки");
         action("Создать ветку",()->use(r->{
@@ -250,6 +267,13 @@ final class DragonRemotePanel {
                 ()->work(()->r.run(m,t),this::showText));
         }));
         action("Последние 10 запусков",()->use(r->work(r::runs,this::showText)));
+        action("Открыть запуск и логи в браузере",()->use(r->work(r::recentRuns,rows->{
+            if(rows.length==0){showText("Нет запусков для этой ветки");return;}
+            String[] names=new String[rows.length];for(int n=0;n<rows.length;n++)names[n]=rows[n][0];
+            new AlertDialog.Builder(a).setTitle(r.repo+" · "+r.branch).setItems(names,(d,n)->{
+                try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/"+r.repo+"/actions/runs/"+rows[n][1])));}catch(Exception e){studio.error(e);}
+            }).show();
+        })));
         action("Журналы и файлы на GitHub ↗",()->use(r->{
             try{a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/"+r.repo+"/actions/workflows/dragon-build.yml")));}
             catch(Exception e){studio.error(e);}

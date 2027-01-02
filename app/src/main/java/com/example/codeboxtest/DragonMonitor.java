@@ -23,7 +23,9 @@ final class DragonMonitor {
             if(!DragonWorkPolicy.pause(free,info.lowMemory,heat)) {
                 int workers=DragonWorkPolicy.workers(vm.availableProcessors(),vm.maxMemory()>>20,
                         free,info.lowMemory,heat,Boolean.TRUE.equals(retry.get()));
-                workers=DragonControl.cap(app,workers);
+                long headroom=(vm.maxMemory()-vm.totalMemory()+vm.freeMemory())>>20;
+                workers=DragonControl.cap(app,DragonWorkPolicy.limitHeap(workers,headroom));
+                log.append("Запас Java heap, МиБ: ").append(headroom).append('\n');
                 limit.set(workers);
                 log.append("Доступно ОЗУ, МиБ: ").append(free).append(", тепловой статус: ")
                    .append(heat<0?"недоступен":Integer.toString(heat)).append(", лимит потоков: ").append(workers).append('\n');

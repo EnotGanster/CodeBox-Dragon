@@ -66,6 +66,7 @@ public final class ZipImportManager {
         public final int replaced;
         public final int skipped;
         public final int imported;
+        File checkpoint;
 
         private ImportResult(int added, int replaced, int skipped) {
             this.added = added;
@@ -98,6 +99,9 @@ public final class ZipImportManager {
 
     static ImportResult extractStream(InputStream input,File root,File cache,File files,boolean overwrite)
             throws IOException {
+        return extractStream(input,root,cache,files,overwrite,false);
+    }
+    static ImportResult extractStream(InputStream input,File root,File cache,File files,boolean overwrite,boolean github)throws IOException{
         final Path work = Files.createTempDirectory(cache.toPath(), "dragon-zip-");
         final File staged = work.resolve("content").toFile();
         final File backups = work.resolve("backups").toFile();
@@ -107,9 +111,10 @@ public final class ZipImportManager {
                 throw new IOException("Не удалось подготовить временный каталог ZIP");
             }
             StagedArchive archive = stageArchive(input, staged);
-            File content = projectRoot(staged, archive);
+            File content = projectRoot(staged, archive,github);
             // No project files have been changed at this point.
             preflight(root, archive);
+            File checkpoint=null;
             File index=new File(content,DragonPatch.INDEX);
             if(index.isFile()) {
                 if(!overwrite) throw new IOException("Для обновления ZIP выберите замену файлов с резервной копией");
@@ -117,10 +122,12 @@ public final class ZipImportManager {
                 Set<String> paths=new HashSet<>();
                 for(EntryFile e:archive.files) paths.add(e.name);
                 DragonPatch.validate(root,content,paths);
-                DragonCheckpoint.create(files,root);
+                checkpoint=DragonCheckpoint.create(files,root);
                 DragonPatch.validate(root,content,paths);
             }
-            return apply(root, content, backups, archive, overwrite);
+            ImportResult result=apply(root, content, backups, archive, overwrite);
+            result.checkpoint=checkpoint;
+            return result;
         } catch (RollbackFailedException failure) {
             keepBackups = true;
             throw new IOException("Импорт прерван, восстановление завершено не полностью. "
@@ -160,11 +167,16 @@ public final class ZipImportManager {
     }
 
     // Preserve relative paths for partial imports. Strip only an unambiguous project wrapper.
-    private static File projectRoot(File stage, StagedArchive archive) throws IOException {
+    private static File projectRoot(File stage, StagedArchive archive,boolean github) throws IOException {
         final String manifest = "app/src/main/AndroidManifest.xml";
         String prefix = null;
         if (archive.files.isEmpty()) throw new IOException("ZIP не содержит файлов");
-        for (EntryFile item : archive.files) {
+        if(github){
+            String first=archive.files.get(0).name;
+            int slash=first.indexOf('/');
+            if(slash<1)throw new IOException("Нет корневой папки архива GitHub");
+            prefix=first.substring(0,slash+1);
+        }else for (EntryFile item : archive.files) {
             if (item.name.equals(manifest) || item.name.endsWith("/" + manifest)) {
                 if (prefix != null) throw new IOException("В ZIP несколько проектов. Выберите один проект.");
                 prefix = item.name.substring(0, item.name.length() - manifest.length());
@@ -188,6 +200,10 @@ public final class ZipImportManager {
         return new File(stage, prefix);
     }
 
+    static File inspect(InputStream in,File stage)throws IOException {
+        StagedArchive archive=stageArchive(in,stage);
+        return projectRoot(stage,archive,false);
+    }
     private static StagedArchive stageArchive(InputStream input, File stage) throws IOException {
         StagedArchive archive = new StagedArchive();
         Set<String> seen = new HashSet<String>();

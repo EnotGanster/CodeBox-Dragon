@@ -17,11 +17,11 @@ final class DragonCanvas {
         Button b=new Button(a);b.setText(name);b.setAllCaps(false);b.setTextSize(14);
         b.setOnClickListener(v->click.run());l.addView(b,new LinearLayout.LayoutParams(0,-2,1));
     }
-    static void open(Activity a,EditText editor){
-        try{new DragonCanvas(a,editor,DragonLayout.read(editor.getText().toString()));}
+    static void open(Activity a,EditText editor,File project){
+        try{new DragonCanvas(a,editor,DragonLayout.read(editor.getText().toString()),project);}
         catch(IOException e){Toast.makeText(a,e.getMessage(),Toast.LENGTH_LONG).show();}
     }
-    private DragonCanvas(Activity host,EditText editor,DragonLayout layout){
+    private DragonCanvas(Activity host,EditText editor,DragonLayout layout,File project){
         a=host;model=layout;
         LinearLayout page=box(1),tools=box(0);
         preview=box(1);int p=(int)(16*a.getResources().getDisplayMetrics().density);
@@ -45,7 +45,7 @@ final class DragonCanvas {
             if(selected<0){Toast.makeText(a,"Выберите элемент",0).show();return;}
             DragonLayout.Item old=model.rows.get(selected);
             DragonLayout.Item copy=new DragonLayout.Item(old.kind,"copy_"+model.rows.size(),old.text,old.size);
-            copy.width=old.width;copy.height=old.height;copy.ink=old.ink;copy.fill=old.fill;
+            copy.radius=old.radius;copy.width=old.width;copy.height=old.height;copy.ink=old.ink;copy.fill=old.fill;
             copy.margin=old.margin;copy.padding=old.padding;copy.opacity=old.opacity;copy.gravity=old.gravity;
             for(int j=1;j<=61;j++){
                 copy.id="copy_"+j;
@@ -55,8 +55,21 @@ final class DragonCanvas {
         });
         page.addView(modes);
         page.addView(scroll,new LinearLayout.LayoutParams(-1,(int)(a.getResources().getDisplayMetrics().heightPixels*.43)));
-        new AlertDialog.Builder(a).setTitle("Удерживайте для переноса").setView(page)
-            .setNegativeButton("Отмена",null).setPositiveButton("Применить XML",(d,i)->editor.getText().replace(0,editor.length(),model.xml())).show();
+        AlertDialog panel=new AlertDialog.Builder(a).setTitle("Удерживайте для переноса").setView(page)
+            .setNegativeButton("Отмена",null).setNeutralButton("Шаблоны",null).setPositiveButton("Применить XML",null).show();
+        panel.getButton(-3).setOnClickListener(v->new AlertDialog.Builder(a).setTitle("Заменить макет шаблоном")
+            .setItems(ScreenKit.names,(d,i)->new AlertDialog.Builder(a).setTitle(ScreenKit.names[i])
+                .setMessage("Текущий макет в конструкторе будет заменён. Обработчики кнопок в шаблон не входят.")
+                .setNegativeButton("Отмена",null).setPositiveButton("Заменить",(x,y)->{
+                    model.rows.clear();model.rows.addAll(ScreenKit.template(i).rows);selected=-1;draw();
+                }).show()).show());
+        panel.getButton(-1).setOnClickListener(v->{
+            try{
+                ScreenKit.drawables(project,model);
+                editor.getText().replace(0,editor.length(),model.xml());panel.dismiss();
+                Toast.makeText(a,"Сохраните XML в редакторе",Toast.LENGTH_SHORT).show();
+            }catch(Exception ex){Toast.makeText(a,ex.getMessage(),Toast.LENGTH_LONG).show();}
+        });
         draw();
     }
     void move(int delta){
@@ -86,7 +99,12 @@ final class DragonCanvas {
                 if(dark){v.setTextColor(0xfffafaff);v.setHintTextColor(0xffc1bfd0);if(row.kind==1&&row.fill.isEmpty())v.setBackgroundColor(0xff514681);}
             if(row.kind==2)v.setHintTextColor(color);else v.setTextColor(color);
             }
-            if(!row.fill.isEmpty())v.setBackgroundColor(android.graphics.Color.parseColor(row.fill));
+            if(!row.fill.isEmpty()){
+                android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
+                bg.setColor(android.graphics.Color.parseColor(row.fill));
+                bg.setCornerRadius(row.radius*a.getResources().getDisplayMetrics().density);
+                v.setBackgroundTintList(null);v.setBackground(bg);
+            }
             v.setOnLongClickListener(x->x.startDragAndDrop(android.content.ClipData.newPlainText("Dragon",row.id),new View.DragShadowBuilder(x),row,0));
             v.setOnDragListener((x,event)->{
                 if(!model.rows.contains(event.getLocalState()))return false;
@@ -125,6 +143,8 @@ final class DragonCanvas {
             if(old.height>0)height.setText(""+old.height);
             ink.setText(old.ink);fill.setText(old.fill);
         }
+        EditText radius=new EditText(a);radius.setHint("Скругление фона, dp · 0–128");radius.setInputType(2);form.addView(radius);
+        if(old!=null&&old.radius>0)radius.setText(""+old.radius);
         EditText pad=new EditText(a),margin=new EditText(a),alpha=new EditText(a);
         pad.setHint("Внутренний отступ, dp");margin.setHint("Внешний отступ, dp");alpha.setHint("Непрозрачность, %");
         for(EditText e:new EditText[]{pad,margin,alpha}){e.setInputType(2);form.addView(e);}
@@ -145,6 +165,7 @@ final class DragonCanvas {
                 DragonLayout.Item item=new DragonLayout.Item(kind,id.getText().toString(),text.getText().toString(),Integer.parseInt(size.getText().toString()));
                 item.width=Integer.parseInt("0"+width.getText());item.height=Integer.parseInt("0"+height.getText());
                 item.ink=ink.getText().toString().trim();item.fill=fill.getText().toString().trim();
+                item.radius=Integer.parseInt("0"+radius.getText());
                 item.gravity=values[align.getSelectedItemPosition()];
                 item.padding=Integer.parseInt("0"+pad.getText());item.margin=Integer.parseInt("0"+margin.getText());
                 if(alpha.length()>0)item.opacity=Integer.parseInt(alpha.getText().toString());

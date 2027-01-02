@@ -9,7 +9,7 @@ final class DragonLayout {
     static final String[] TYPES={"TextView","Button","EditText","CheckBox","Switch"};
     static final String[] LABELS={"Текст","Кнопка","Поле ввода","Флажок","Переключатель"};
     static final class Item {
-        int kind,size,width,height;
+        int kind,size,width,height,radius;
         String ink="",fill="",gravity="";
         int padding,margin,opacity=100;
         String id,text;
@@ -28,6 +28,7 @@ final class DragonLayout {
         for(Item i:rows)if(i!=previous&&i.id.equals(item.id))throw new IOException("Такой ID уже есть");
         if(item.kind<0||item.kind>=TYPES.length||item.size<10||item.size>48||item.text.length()>160||item.text.matches("(?s).*\\p{Cntrl}.*"))
             throw new IOException("Текст до 160 символов, размер от 10 до 48 sp");
+        if(item.radius<0||item.radius>128||item.radius>0&&item.fill.isEmpty())throw new IOException("Скругление 0–128 dp. Для скругления задайте цвет фона.");
         if(item.width<0||item.height<0||item.width>2048||item.height>2048||
            !item.ink.matches("(?:#[a-fA-F0-9]{6})?")||!item.fill.matches("(?:#[a-fA-F0-9]{6})?"))
             throw new IOException("Размеры до 2048 dp, цвета в формате #RRGGBB");
@@ -48,7 +49,7 @@ final class DragonLayout {
             .append(i.margin==0?"":"\" android:layout_margin=\""+i.margin+"dp")
             .append(i.opacity==100?"":"\" android:alpha=\"0."+i.opacity)
             .append(i.ink.isEmpty()?"":"\" android:"+(i.kind==2?"textColorHint":"textColor")+"=\""+i.ink)
-            .append(i.fill.isEmpty()?"":"\" android:background=\""+i.fill)
+            .append(i.fill.isEmpty()?"":"\" android:background=\""+(i.radius>0?"@drawable/"+ScreenKit.name(i):i.fill))
             .append("\" android:textSize=\"").append(i.size)
             .append("sp\" android:").append(i.kind==2?"hint":"text").append("=\"").append(escape(i.text)).append("\" />\n");
         return b.append("</LinearLayout>\n").toString();
@@ -70,6 +71,8 @@ final class DragonLayout {
                 }else if(k.startsWith("text"))i.ink=v;
                 else if(k.equals("background"))i.fill=v;
             }
+            Matcher rounded=Pattern.compile("@drawable/dragon_round_([a-f0-9]{6})_([0-9]{1,3})").matcher(m.group());
+            if(rounded.find()){i.fill="#"+rounded.group(1).toUpperCase(Locale.ROOT);i.radius=Integer.parseInt(rounded.group(2));}
             Matcher style=Pattern.compile("android:(layout_gravity|padding|layout_margin|alpha)=\"(start|center|end|[0-9]{1,3}dp|0[.][0-9]{2})\"").matcher(m.group());
             while(style.find()){
                 String k=style.group(1),v=style.group(2);
